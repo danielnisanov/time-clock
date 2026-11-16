@@ -1,0 +1,9 @@
+P:System.DateTime.Now;Local clock is banned (CLAUDE.md rule 1). Use IAuthoritativeTimeProvider.
+P:System.DateTime.UtcNow;Local clock is banned (CLAUDE.md rule 1). Use IAuthoritativeTimeProvider.
+P:System.DateTime.Today;Local clock is banned (CLAUDE.md rule 1). Use IAuthoritativeTimeProvider.
+P:System.DateTimeOffset.Now;Local clock is banned (CLAUDE.md rule 1). Use IAuthoritativeTimeProvider.
+P:System.DateTimeOffset.UtcNow;Local clock is banned (CLAUDE.md rule 1). Use IAuthoritativeTimeProvider.
+P:System.TimeProvider.System;Local clock is banned (CLAUDE.md rule 1). Use IAuthoritativeTimeProvider.
+T:System.Diagnostics.Stopwatch;Stopwatch-based extrapolation is banned (CLAUDE.md rule 1).
+P:System.Environment.TickCount;Tick-based extrapolation is banned (CLAUDE.md rule 1).
+P:System.Environment.TickCount64;Tick-based extrapolation is banned (CLAUDE.md rule 1).
