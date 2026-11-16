@@ -253,6 +253,30 @@ Controllers are the most familiar model for reviewers and give automatic validat
 
 ---
 
+## Decision 5: React with TypeScript, built with Vite
+
+**Status:** Decided (2026-11-16, plan 002)
+
+### Decision
+
+- The frontend is React with TypeScript, scaffolded with `create-vite` 9.3.4 (`react-ts` template, ESLint). Exact dependency versions are locked in `package-lock.json`.
+- In development, the Vite dev server proxies `/api` to the backend on `http://localhost:5080`, so the browser sees one origin and no CORS configuration is needed.
+- The template demo content (logos, counter, links) was removed.
+
+### Context and alternatives
+
+| Alternative | Pros | Cons |
+|---|---|---|
+| JavaScript | No type step | API response shapes and shift states are easy to get wrong without types. |
+| Create React App | Familiar | Deprecated. |
+| **TypeScript + Vite (chosen)** | Types for API contracts; fast dev server; current standard tooling | One extra build step (`tsc -b`). |
+
+### Consequences
+
+- `npm audit` reports a moderate advisory (minimatch, denial of service via glob patterns) in `typescript-eslint`, which is lint tooling only and not part of the browser bundle. The suggested fix downgrades `typescript-eslint` with breaking changes, so it is not applied. Revisit when `typescript-eslint` releases a fixed version.
+
+---
+
 ## Working assumptions
 
 | # | Assumption | Notes |
@@ -331,3 +355,4 @@ Controllers are the most familiar model for reviewers and give automatic validat
 | 2026-11-16 | Initial version: Decisions 1-3, assumptions, open items, out-of-scope list. No code written. |
 | 2026-11-16 | Time provider spike. Chose TimeAPI.io v1 (Decision 3), added response validation including offset check against Zurich rules, mocked HTTP testing approach, Future improvements section, single-provider limitation. Resolved open item 1. No code written. |
 | 2026-11-16 | Decision 4 (.NET 10, Controllers, single project, split as the natural next step) and assumption A8 (HTTP only locally). Backend skeleton created. |
+| 2026-11-16 | Decision 5 (React + TypeScript + Vite). Frontend skeleton created. |
