@@ -339,6 +339,7 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 
 - `dotnet test` requires a running Docker engine.
 - Tests are independent of the developer's local Compose data.
+- Test framework: xUnit v3 (4.0.3) on Microsoft.Testing.Platform. The .NET 10 SDK no longer runs this combination through VSTest, so `global.json` opts in with `"test": { "runner": "Microsoft.Testing.Platform" }`, and the VSTest packages (`Microsoft.NET.Test.Sdk`, `xunit.runner.visualstudio`) are not used. Filters use the new syntax, for example `--filter-method "*.TestName"`.
 
 ---
 
