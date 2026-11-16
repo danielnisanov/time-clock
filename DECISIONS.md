@@ -386,6 +386,13 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 | JWT authentication and identity from claims | Not implemented |
 | DST-correct duration calculation | Not implemented |
 | Automated tests | Not implemented |
+| Backend builds (`dotnet build`, 0 warnings) | Verified manually 2026-11-16 |
+| API fails at startup without a connection string | Verified manually 2026-11-16 (`dotnet run`, unhandled `InvalidOperationException` with a clear message) |
+| API container fails at startup without `Europe/Zurich` data | Verified manually 2026-11-16: image run with an empty `tmpfs` over `/usr/share/zoneinfo` exited after about 2 s with "Time zone 'Europe/Zurich' is not available on this host" (exit code 139). The same image without the override started normally. |
+| `tzdata` present in the API image | Verified manually 2026-11-16 (`dpkg -s tzdata`: 2026e-0ubuntu0.24.04.1; zone file present) |
+| Docker Compose: SQL Server healthy, API reaches it | Verified manually 2026-11-16: `docker compose up -d --build`, db `healthy`; `/health` returned `503` without the database, `200` after a temporary `CREATE DATABASE TimeClock`, `503` again after dropping it. Same check passed with `dotnet run` on the host using `127.0.0.1,1433`. |
+| Frontend installs, lints, builds and serves | Verified manually 2026-11-16 (`npm ci`, `npm run lint`, `npm run build`, `npm run dev` serving the page titled "Time Clock") |
+| Vite proxy forwards `/api` to the API | Verified manually 2026-11-16: `/api/x` through port 5173 returned `404` with `Server: Kestrel`; with the API stopped it returned `502` |
 
 ## Change log
 
@@ -396,3 +403,4 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 | 2026-11-16 | Decision 4 (.NET 10, Controllers, single project, split as the natural next step) and assumption A8 (HTTP only locally). Backend skeleton created. |
 | 2026-11-16 | Decision 5 (React + TypeScript + Vite). Frontend skeleton created. |
 | 2026-11-16 | Decision 6 (Docker Compose for SQL Server and API, dev-only password in `.env.example`, Ubuntu `noble` image with `tzdata`, base image findings with sources). `CLAUDE.md` rule 2 updated for the dev-only password. |
+| 2026-11-16 | Scaffold verification results added to the verification table. |

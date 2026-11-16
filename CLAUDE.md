@@ -11,7 +11,7 @@ A Time Clock (attendance) system: employees clock in and out of shifts.
 - Frontend: React
 - Decisions and their reasoning live in `DECISIONS.md`. Plans live in `docs/plans/`. The log of how Claude Code was used lives in `docs/claude-code-log.md`.
 
-Current stage: planning and documentation. No application code exists yet. Do not start implementation unless asked.
+Current stage: scaffold complete (plan 001 step 2, plan 002). No schema, authentication, time provider or attendance endpoints exist yet. Do not start the next step unless asked.
 
 ## Hard rules
 
@@ -78,26 +78,34 @@ If you are unsure whether a use of the clock is allowed, ask.
 
 ## Commands
 
-To be filled in when the solution is scaffolded. Keep this section accurate: only list commands that were actually run and work.
+Keep this section accurate: only list commands that were actually run and work. Run from the repository root unless stated otherwise. Last verified 2026-11-16.
 
-- Build backend: _TBD_
-- Run backend tests: _TBD_
-- Apply database migrations: _TBD_
-- Start SQL Server (Docker Compose): _TBD_
-- Run frontend: _TBD_
+- Build backend: `dotnet build TimeClock.sln`
+- Run backend tests: _TBD (test project is created in step 3)_
+- Apply database migrations: _TBD (step 3, open item 9)_
+- Start SQL Server and API (Docker Compose): `docker compose up -d --build` (requires `.env`, copied from `.env.example`)
+- Start SQL Server only: `docker compose up -d db`
+- Stop: `docker compose down` (add `-v` to delete the database volume)
+- Run backend on the host: set `ConnectionStrings__TimeClock` (use `127.0.0.1,1433`, see README), then `dotnet run --project src/Backend/TimeClock.Api`
+- Install frontend dependencies: `npm ci` (in `src/Frontend`)
+- Run frontend: `npm run dev` (in `src/Frontend`, http://localhost:5173, proxies `/api` to port 5080)
+- Lint and build frontend: `npm run lint`, `npm run build` (in `src/Frontend`)
 - Run frontend tests: _TBD_
 
-## Planned layout
-
-Indicative only; finalize in the first implementation plan.
+## Layout
 
 ```
 /DECISIONS.md
 /CLAUDE.md
-/README.md                (to be written with the first runnable version)
-/docs/plans/              work plans
-/docs/claude-code-log.md  how Claude Code was used, including corrections
-/src/Backend/             ASP.NET Core API
-/src/Frontend/            React app
-/tests/                   backend tests
+/README.md
+/global.json                      .NET SDK pin
+/TimeClock.sln
+/docker-compose.yml               SQL Server + API
+/.env.example                     dev-only values; copy to .env
+/docs/plans/                      work plans
+/docs/spikes/                     spike evidence
+/docs/claude-code-log.md          how Claude Code was used, including corrections
+/src/Backend/TimeClock.Api/       ASP.NET Core API (single project, see Decision 4)
+/src/Frontend/                    React + TypeScript (Vite)
+/tests/                           backend tests (from step 3)
 ```

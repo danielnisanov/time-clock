@@ -2,6 +2,16 @@
 
 **Date:** 2026-11-16
 **Status:** Approved on 2026-11-16. Decisions: A = Controllers, B = one project with folders, `.env.example` holds a marked development-only SA password, the API runs in Docker Compose (Debian-family image or explicit `tzdata`, with a startup check for `Europe/Zurich`). If the API Dockerfile takes more than one hour, it is dropped and the fallback is documented.
+
+**Outcome (2026-11-16):** Step 2 complete; the Dockerfile was kept (well under one hour). Deviations from this plan:
+
+- Commit order: the frontend was committed before Docker Compose, because the Docker engine was unavailable for a while and Compose was committed only after it was verified.
+- Added a `/health` endpoint to verify the database connection.
+- No Debian-based .NET 10 image exists, so the API image is Ubuntu 24.04 with explicit `tzdata` (Decision 6).
+- Host connection strings use `127.0.0.1,1433` instead of `localhost` (IPv6 resolution issue on Windows).
+- The development-only JWT key generation from section 6 moves to plan 001 step 5 (authentication).
+
+Verification evidence is in the `DECISIONS.md` verification table.
 **Covers:** Plan 001 step 2 (scaffold), and the test project from step 3.
 **Related:** `DECISIONS.md`, `docs/plans/001-architecture-and-delivery-plan.md`
 
