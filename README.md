@@ -7,7 +7,7 @@ An attendance system: employees clock in and out of shifts. Every recorded times
 - Design decisions and their reasoning: [`DECISIONS.md`](DECISIONS.md)
 - Work plans: [`docs/plans/`](docs/plans/)
 
-**Status:** data model in place (plan 001 step 3). There is no authentication or clock in/out yet.
+**Status:** data model and time provider in place (plan 001 steps 3 and 4). There is no authentication or clock in/out yet.
 
 ## Prerequisites
 
@@ -55,7 +55,13 @@ Passwords are stored only as salted hashes. Login is added in a later step.
 dotnet test --solution TimeClock.sln
 ```
 
-Requires Docker: the database tests start their own SQL Server container with Testcontainers.
+The database tests require Docker: they start their own SQL Server container with Testcontainers. The time provider tests use a stubbed HTTP handler and need neither Docker nor the internet.
+
+A live smoke test against the real TimeAPI.io runs only on explicit request:
+
+```
+dotnet test --solution TimeClock.sln --filter-class "TimeClock.Api.Tests.Time.TimeApiLiveSmokeTests" --explicit only --output detailed
+```
 
 ## Applying migrations outside Development
 

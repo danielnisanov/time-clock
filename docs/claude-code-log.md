@@ -48,6 +48,17 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
   - A combined shell command was blocked by a Claude Code safety check (a `docker run --rm` in the same command as a `sh -c` script). It was not run, and was split into simple commands.
 - **Outcome:** 5 tests pass. The data model, migration, Development-only migration and seed are verified. No authentication, time provider or attendance endpoints yet.
 
+### 2026-11-16: Time provider (plan 001 step 4, plan 004)
+
+- **Task:** Implement `IAuthoritativeTimeProvider` against TimeAPI.io with validation, flooring, retries and timeouts, a 503 mapping, and automatic enforcement of the local-clock ban.
+- **What Claude Code did:** Wrote plan 004 with options for the retry library and the enforcement mechanism. Implemented the provider, a pure response parser, the resilience pipeline, the exception handler and the analyzer setup. Wrote stub-based tests through the production registration, an explicit live smoke test, and guard tests. Ran mutation checks for the enforcement.
+- **What the developer decided or added:** Enforcement option C (analyzer now, ESLint in step 6); ProblemDetails with `code` for all errors; a 10 s total budget; a transparency note that separates duration measurement from recorded timestamps, with no `CLAUDE.md` exception. Added parse tests (no fraction digits, 7 digits, wrong JSON types), more generous test timings (200 to 300 ms), and an explicit-only live smoke test with its result as evidence.
+- **Issues found during the step:**
+  - The xUnit v3 assembly fixture from step 3 would have started SQL Server for every test run, including pure unit tests. Changed it to a collection fixture.
+  - A large shell heredoc that wrote several source files failed on quoting before anything was written. The files were written individually instead.
+  - The first smoke run passed but printed no value (`SendDiagnosticMessage` needs diagnostics enabled). Switched to the test output helper and reran to capture the instant as evidence.
+- **Outcome:** 75 tests pass, plus 1 explicit live smoke test (passed when run explicitly). The build fails on any banned clock API (shown by mutation). No endpoints use the provider yet (step 5).
+
 ## Template for future entries
 
 ```

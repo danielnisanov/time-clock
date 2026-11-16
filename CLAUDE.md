@@ -11,7 +11,7 @@ A Time Clock (attendance) system: employees clock in and out of shifts.
 - Frontend: React
 - Decisions and their reasoning live in `DECISIONS.md`. Plans live in `docs/plans/`. The log of how Claude Code was used lives in `docs/claude-code-log.md`.
 
-Current stage: data model complete (plan 001 step 3, plan 003). No authentication, time provider or attendance endpoints exist yet. Do not start the next step unless asked.
+Current stage: time provider complete (plan 001 step 4, plan 004). No authentication or attendance endpoints exist yet. Do not start the next step unless asked.
 
 ## Hard rules
 
@@ -83,7 +83,9 @@ If you are unsure whether a use of the clock is allowed, ask.
 Keep this section accurate: only list commands that were actually run and work. Run from the repository root unless stated otherwise. Last verified 2026-11-16.
 
 - Build backend: `dotnet build TimeClock.sln`
-- Run backend tests: `dotnet test --solution TimeClock.sln` (requires Docker; check `docker info` first). Single test: add `--filter-method "*.TestName"`.
+- Run backend tests: `dotnet test --solution TimeClock.sln` (the database tests require Docker; check `docker info` first). Single test: add `--filter-method "*.TestName"`. Time tests only, no Docker needed: `--filter-namespace "TimeClock.Api.Tests.Time"`.
+- Live smoke test against TimeAPI.io (explicit only, needs internet): `dotnet test --solution TimeClock.sln --filter-class "TimeClock.Api.Tests.Time.TimeApiLiveSmokeTests" --explicit only --output detailed`
+- Clock-ban enforcement: any use of a banned clock API fails `dotnet build` with `RS0030` (Decision 9). An allowed exception is a one-line `#pragma warning disable RS0030 // CLAUDE.md rule 1 exception: <jwt-lifetime|logging-diagnostics> - <reason>` plus `#pragma warning restore RS0030`.
 - Apply database migrations: automatic at API startup in `Development` (Decision 8). Elsewhere: set `ConnectionStrings__TimeClock`, then `dotnet tool restore` and `dotnet ef database update --project src/Backend/TimeClock.Api`
 - Add a migration: set `ConnectionStrings__TimeClock` to any value (no connection is opened), then `dotnet ef migrations add <Name> --project src/Backend/TimeClock.Api --output-dir Data/Migrations`. Review the generated SQL (`dotnet ef migrations script`) for clock functions and defaults.
 - Start SQL Server and API (Docker Compose): `docker compose up -d --build` (requires `.env`, copied from `.env.example`)

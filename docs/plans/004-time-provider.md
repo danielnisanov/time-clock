@@ -5,6 +5,14 @@
 **Covers:** Plan 001 step 4.
 **Related:** `DECISIONS.md` Decision 3 (provider, validation, testing approach), assumptions A3 and A4; `docs/spikes/001-time-provider-responses.md`
 
+**Outcome (2026-11-16):** Implemented and verified (see the `DECISIONS.md` verification table). Deviations from this plan:
+
+- An extra first commit records the approval and the decisions, as in step 3, so there are six commits instead of five.
+- The SQL Server test fixture changed from an assembly fixture to a collection fixture. xUnit v3 creates assembly fixtures for every run, so the time tests would otherwise have started a container and needed Docker.
+- The parser tests call `TimeApiResponseParser` directly for the Zurich, floor and format cases. The provider tests through the stub cover attempt counts with representative invalid bodies.
+- Added tests: `429` with `Retry-After: 1 h` does not extend the wait; the attempt count follows `MaxAttempts` (1 and 5).
+- The guard test also checks that `BannedSymbols.txt` and the project setup were not weakened.
+
 ## 1. Components (folder `src/Backend/TimeClock.Api/Time`)
 
 | File | Responsibility |
