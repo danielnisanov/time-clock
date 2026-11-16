@@ -1,7 +1,10 @@
+using Polly.Timeout;
+
 namespace TimeClock.Api.Time;
 
 /// <summary>
-/// <see cref="IAuthoritativeTimeProvider"/> backed by TimeAPI.io v1 (Decision 3).
+/// <see cref="IAuthoritativeTimeProvider"/> backed by TimeAPI.io v1 (Decision 3). Retries and
+/// timeouts are applied by the resilience pipeline around the typed HttpClient.
 /// </summary>
 public sealed class TimeApiIoTimeProvider(HttpClient httpClient, ILogger<TimeApiIoTimeProvider> logger)
     : IAuthoritativeTimeProvider
@@ -18,6 +21,10 @@ public sealed class TimeApiIoTimeProvider(HttpClient httpClient, ILogger<TimeApi
         try
         {
             response = await httpClient.GetAsync(RequestPath, cancellationToken);
+        }
+        catch (TimeoutRejectedException ex)
+        {
+            throw Unavailable(TimeServiceFailure.Timeout, "The time API did not answer within the time budget.", ex);
         }
         catch (HttpRequestException ex)
         {
