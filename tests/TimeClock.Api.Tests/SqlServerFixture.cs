@@ -4,9 +4,17 @@ using Testcontainers.MsSql;
 using TimeClock.Api.Data;
 using TimeClock.Api.Employees;
 
-[assembly: AssemblyFixture(typeof(TimeClock.Api.Tests.SqlServerFixture))]
-
 namespace TimeClock.Api.Tests;
+
+/// <summary>
+/// Groups the tests that need SQL Server. Only these tests start the container, so unit
+/// tests (for example the time provider tests) run without Docker.
+/// </summary>
+[CollectionDefinition(Name)]
+public sealed class SqlServerCollection : ICollectionFixture<SqlServerFixture>
+{
+    public const string Name = "SqlServer";
+}
 
 /// <summary>
 /// One SQL Server container per test run (Decision 7). The schema is created by applying the

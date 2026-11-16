@@ -9,6 +9,7 @@ namespace TimeClock.Api.Tests;
 /// the database (CLAUDE.md rule 1), and all time columns use datetime2(3) (plan 003).
 /// Inspects the EF Core design-time model, which is what migrations are generated from.
 /// </summary>
+[Collection(SqlServerCollection.Name)]
 public sealed class TimeColumnModelTests(SqlServerFixture fixture)
 {
     [Fact]

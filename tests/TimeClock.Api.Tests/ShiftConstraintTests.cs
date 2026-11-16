@@ -9,6 +9,7 @@ namespace TimeClock.Api.Tests;
 /// through EF Core, so no application rule stands between the test and the database.
 /// Times are fixed literals; tests never read the clock.
 /// </summary>
+[Collection(SqlServerCollection.Name)]
 public sealed class ShiftConstraintTests(SqlServerFixture fixture)
 {
     private const int UniqueIndexViolation = 2601;

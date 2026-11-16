@@ -23,6 +23,7 @@ builder.Services.AddDbContext<TimeClockDbContext>(options =>
         options.UseAsyncSeeding(DevelopmentSeed.SeedAsync);
     }
 });
+builder.Services.AddAuthoritativeTime(builder.Configuration);
 builder.Services.AddHealthChecks().AddDbContextCheck<TimeClockDbContext>();
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
