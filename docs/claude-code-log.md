@@ -16,6 +16,13 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
 - **Corrections needed:** None so far.
 - **Notes:** Nothing is implemented or verified yet. The time API provider is still open and requires a spike against the real APIs.
 
+### 2026-11-16: Time provider spike (plan step 1)
+
+- **Task:** Evaluate 2-3 time API providers against the criteria in `DECISIONS.md` and recommend one, without writing code.
+- **What Claude Code did:** Called TimeAPI.io (v1 and legacy endpoints), WorldTimeAPI and Time.now with `curl`, about a dozen requests each, and checked status, latency, response fields, offset handling and the error response for an unknown zone. Found that the TimeAPI.io legacy endpoint returns local time without an offset (ambiguous during fall-back), that TimeAPI.io error bodies do not match its OpenAPI document, and that WorldTimeAPI was unreachable from the test network. Recommended TimeAPI.io v1, with validation that `timezone` is `Europe/Zurich` and that the offset in `date_time` matches `utc_offset_seconds`.
+- **What the developer decided or added:** Approved TimeAPI.io v1 as the single provider. No secondary provider in the MVP; record it as a future improvement and the single-provider dependency as a known limitation. Added two requirements that the recommendation did not cover: (1) validate the offset against the `Europe/Zurich` time zone rules for the received instant, including DST transitions, because the proposed check only compared two fields of the same response with each other; (2) plan automated tests with mocked HTTP responses for timeout, HTTP errors, invalid JSON and retry exhaustion.
+- **Outcome:** `DECISIONS.md` and plan 001 updated. At the developer's suggestion, real TimeAPI.io responses were saved as evidence in `docs/spikes/001-time-provider-responses.md` (Time.now responses excluded because they contain the caller's IP address). Provider response format checked manually only; nothing implemented or tested in code.
+
 ## Template for future entries
 
 ```
