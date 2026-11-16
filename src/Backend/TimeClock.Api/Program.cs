@@ -24,6 +24,8 @@ builder.Services.AddDbContext<TimeClockDbContext>(options =>
     }
 });
 builder.Services.AddAuthoritativeTime(builder.Configuration);
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<TimeServiceUnavailableExceptionHandler>();
 builder.Services.AddHealthChecks().AddDbContextCheck<TimeClockDbContext>();
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
@@ -42,6 +44,8 @@ if (app.Environment.IsDevelopment())
 
     app.MapOpenApi();
 }
+
+app.UseExceptionHandler();
 
 app.UseAuthorization();
 
