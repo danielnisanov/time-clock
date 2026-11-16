@@ -1,0 +1,237 @@
+# DECISIONS
+
+Living document. It records the decisions made for the Time Clock system, the reasoning behind them, the edge cases identified, and what was deliberately left out. It is updated as decisions are made or changed.
+
+**Last updated:** 2026-11-16
+**Implementation status:** Nothing is implemented yet. Everything below describes decisions and intended behavior. Items move to "Verified" only after they are implemented and checked (tests run or manual verification performed).
+
+## How to read this document
+
+| Label | Meaning |
+|---|---|
+| **Decided** | A choice that was made, with reasoning. Changing it requires updating this file. |
+| **Assumption** | A working assumption used to move forward. It may be revisited. |
+| **Open** | Not yet decided. Needs a decision before or during implementation. |
+| **Out of scope** | Deliberately excluded from the MVP. |
+
+## Overview
+
+A web-based attendance clock that lets employees clock in and out of a shift.
+
+- Backend: ASP.NET Core
+- Database: Microsoft SQL Server
+- Frontend: React
+- Hard constraint: every Clock In / Clock Out timestamp must come from an external time API for the `Europe/Zurich` time zone. The browser clock and the server's local clock must never be used to produce a recorded timestamp.
+
+Guiding principle: a small, deep, well-justified core is preferred over many shallow features.
+
+---
+
+## Decision 1: Authentication is basic JWT with seeded demo employees
+
+**Status:** Decided
+
+### Decision
+
+- Authentication uses JWT bearer tokens.
+- No role-based authorization in the MVP. All authenticated users are employees with identical permissions over their own data.
+- Employees are demo users seeded in advance. Passwords are stored only as salted hashes.
+- The backend identifies the employee from the JWT (the subject claim). It never trusts an employee ID supplied by the frontend, in the URL, query string, or body.
+
+### Context
+
+The system needs to know who is clocking in. Without authentication, any client could record attendance for any employee, which makes the attendance data meaningless. At the same time, the assignment explicitly favors depth on the core problem (trustworthy time and shift integrity) over broad feature coverage, so identity should be solid but small.
+
+### Alternatives Considered
+
+| Alternative | Pros | Cons |
+|---|---|---|
+| Pick an employee from a dropdown, no auth | Fastest to build | Anyone can clock in as anyone. Undermines the trust model that the time-source constraint exists to protect. |
+| Full ASP.NET Core Identity with roles | Standard, feature-rich | Large surface area (tables, UI, flows) that does not serve the core of the task. |
+| Cookie-based session auth | No token handling in the SPA | Needs CSRF protection. Less natural for a separate React SPA and API. |
+| External identity provider (OIDC) | Production-grade | Heavy setup for reviewers; out of proportion for an MVP. |
+| **Basic JWT with seeded users (chosen)** | Small, secure enough, stateless, easy to explain | No user management, no roles, limited revocation. |
+
+### Rationale
+
+JWT gives a real identity boundary for little code. The key security property, that the server derives the employee identity from a validated token, is preserved. Roles are omitted because no MVP feature needs them: there is no admin functionality in scope.
+
+### Consequences
+
+- Positive: simple to run and review; the API cannot be used to act on behalf of another employee.
+- Limitation: no registration, password reset, or user management. Demo credentials are documented in the README.
+- Limitation: a stateless JWT cannot be revoked before it expires. Deactivating an employee only takes effect at token expiry unless the API also checks the employee's active flag on each request (see Open items).
+- Limitation: JWT lifetime validation relies on the server clock. This is an authentication concern, not an attendance timestamp, and is the one permitted use of the local clock (see CLAUDE.md).
+
+### Edge Cases
+
+- Expired or malformed token: respond `401`; the frontend returns to the login screen.
+- Valid token for an employee that no longer exists in the database: respond `401`, not `500`.
+- Employee ID present in a request body or query string: ignored; the JWT subject is the only source of identity.
+- Repeated failed logins: no lockout or rate limiting in the MVP (listed under known limitations).
+- Signing key: loaded from configuration or user secrets, never committed to the repository.
+
+---
+
+## Decision 2: One row per shift in a `Shifts` table
+
+**Status:** Decided
+
+### Decision
+
+- A `Shifts` table where each row is one shift of one employee.
+- `ClockInUtc` and `ClockOutUtc` are stored in UTC. `ClockOutUtc` is `NULL` while the shift is active.
+- An employee may have at most one active shift. This is enforced by the database, not only by application code: a unique filtered index on `EmployeeId` where `ClockOutUtc IS NULL`.
+- A check constraint ensures `ClockOutUtc >= ClockInUtc` when `ClockOutUtc` is not null.
+
+### Context
+
+The core operations are "start a shift" and "end the current shift". The data model must make invalid states impossible or hard to reach, including under concurrent requests (double click, two tabs, two devices).
+
+### Alternatives Considered
+
+| Alternative | Pros | Cons |
+|---|---|---|
+| Event table (one row per punch, type In/Out) | Natural audit trail; append-only | Shift duration and "is the employee currently in?" require pairing events. Invalid sequences (two Ins in a row) are harder to prevent in the database. |
+| Shift row plus separate audit table | Simple reads and a full history | More schema and code; corrections and audit are out of MVP scope anyway. |
+| Store Zurich local time instead of UTC | Matches what users see | Ambiguous during the DST fall-back hour; duration math becomes error-prone. |
+| Store `DateTimeOffset` with the Zurich offset | Keeps the offset at time of punch | Two representations of the same instant; adds little because the offset can be derived from the time zone rules. |
+| **One row per shift, UTC (chosen)** | Simple invariants, easy queries, DB-enforced integrity | No built-in history of edits (no edits exist in the MVP). |
+
+### Rationale
+
+The most important invariant, "at most one open shift per employee", maps directly onto a filtered unique index. Shift duration is a plain subtraction of two UTC instants, which stays correct across DST transitions. Zurich local time is a display concern, derived from the UTC value using the `Europe/Zurich` time zone rules.
+
+### Consequences
+
+- Positive: the invariant holds even if the application has a bug or two requests race.
+- Positive: duration and totals are computed on UTC, so DST never corrupts them.
+- Limitation: no audit trail of changes. Acceptable because shifts are write-once for clock-in and write-once for clock-out in the MVP; manual corrections are out of scope.
+- Implementation note: converting UTC to Zurich for display uses the time zone database (rules), not the current clock. This is allowed. The time zone database must be available on the host (relevant for Linux containers).
+
+### Edge Cases
+
+- **Double Clock In (race):** both requests try to insert an open shift. One succeeds, the other violates the unique index and the API returns `409 Conflict` with a clear message. The API maps the SQL Server unique-violation error (2601/2627) to this response.
+- **Clock Out without an open shift:** `409 Conflict` (or `404`; to be fixed in the API contract), no data change.
+- **Double Clock Out (race):** the update targets only rows where `ClockOutUtc IS NULL` and checks the affected row count. Only one request wins; the other gets `409`.
+- **Shift crossing midnight:** no special handling. A shift is one row regardless of date. Display uses the Zurich date of `ClockInUtc`.
+- **DST spring forward / fall back:** a shift may last one hour more or less than the wall clock difference suggests. Durations are computed from UTC. The ambiguous local hour in autumn is why local time is not stored.
+- **Forgotten Clock Out:** the shift stays open and is shown as active with its running duration. There is no auto-close and no correction flow in the MVP (see Out of scope and Open items).
+- **Clock Out time earlier than Clock In time** (for example, the time API returns inconsistent values): rejected by the check constraint and by an application-level check before the write; the shift stays open.
+
+---
+
+## Decision 3: Time comes from an external API, with bounded retries and fail-closed behavior
+
+**Status:** Decided (policy). The specific API provider is **Open**.
+
+### Decision
+
+- Every Clock In and Clock Out uses a time value obtained, at request time, from an external time API for `Europe/Zurich`.
+- The call is made by the backend, never by the frontend.
+- The call has a short timeout and a small, bounded number of retries for transient failures.
+- If the time cannot be obtained or the response is invalid, the operation is rejected and no attendance data changes (fail closed).
+- The browser clock and the server's local clock are never used as a fallback, a default, or a cache of last-known time.
+
+### Context
+
+The assignment requires a trustworthy time source independent of the client and of the server's own clock. A client-supplied time is trivially forgeable. A server clock fallback would silently violate the requirement exactly when the external service is unhealthy, which is when the guarantee matters most.
+
+### Alternatives Considered
+
+| Alternative | Pros | Cons |
+|---|---|---|
+| Frontend fetches the time and sends it to the backend | Fewer backend dependencies | Client can forge any value. Rejected on security grounds. |
+| Fall back to server clock when the API fails | High availability | Violates the explicit constraint. Rejected. |
+| Queue the punch and resolve the time later | High availability | The recorded time would not be the time of the punch. Rejected for the MVP. |
+| Cache the last API time and advance it with a local stopwatch | Fewer calls | Reintroduces the local clock and drift. Rejected. |
+| **Backend calls the API per punch, fail closed (chosen)** | Satisfies the constraint strictly; simple to reason about | Punches fail while the API is down. |
+
+### Rationale
+
+The product value of an attendance clock is a trustworthy timestamp. Refusing to record is better than recording a wrong time, and the user can simply retry. Putting the call in the backend keeps the trust boundary on the server.
+
+### Consequences
+
+- Availability of punches is bounded by the availability of the time provider. This trade-off is accepted and documented.
+- The recorded time is the time at which the API answered, which can be slightly earlier than the moment the row is committed (network and DB latency). Accepted; the difference is small relative to shift length.
+- Time access is behind an abstraction (working name `IAuthoritativeTimeProvider`) so tests can substitute a deterministic implementation. The abstraction does not wrap the system clock; the production implementation is the HTTP client only.
+- The time API call happens before the database transaction starts, so no transaction is held open during network I/O.
+
+### Edge Cases
+
+- Timeout, connection failure, HTTP `5xx`, or `429`: treated as transient, retried within the retry budget.
+- Other `4xx` responses: treated as non-transient, not retried.
+- Malformed JSON, missing fields, unparseable timestamp, or a time zone other than `Europe/Zurich`: treated as an invalid response, not retried, operation rejected.
+- Retry budget exhausted: API returns `503 Service Unavailable` with a stable error code (for example `TIME_SERVICE_UNAVAILABLE`) and a user-friendly message. Nothing is written.
+- Response returns local time without an offset: the Zurich fall-back hour is ambiguous. The chosen provider must expose an unambiguous instant (UTC or an offset). This is a selection criterion for the provider.
+- Implausible value (for example earlier than the employee's latest recorded shift time): rejected rather than stored.
+- Time API returns a successful response but the database write then fails: nothing is recorded, the user sees an error and may retry with a fresh time.
+
+---
+
+## Working assumptions
+
+| # | Assumption | Notes |
+|---|---|---|
+| A1 | Roughly a handful of demo employees; no scale requirements | The design does not target high throughput. |
+| A2 | The workplace is in Switzerland; Zurich time is the business time | Time zone is fixed in configuration, not per employee. |
+| A3 | Initial parameters: 3 second timeout per attempt, up to 3 attempts, short backoff with jitter | Values are starting points and are configurable. Final values should be confirmed against the chosen provider's behavior. |
+| A4 | Retries use a standard resilience library for `HttpClient` rather than hand-written loops | Fewer bugs, easier to explain. |
+| A5 | SQL Server is run locally through Docker Compose for reviewers | Documented in the README once it exists. |
+| A6 | Password hashing uses the ASP.NET Core password hasher | Salted, iterated hashing without adopting the full Identity framework. |
+| A7 | UI language is English only | Per project language rules. |
+
+## Open items (not yet decided)
+
+1. **Time API provider.** Candidates include TimeAPI.io and WorldTimeAPI. Criteria: returns an unambiguous instant, supports the `Europe/Zurich` zone, documented limits, availability without an API key, stable response schema. Needs a short spike to check the real responses before choosing. Nothing has been verified yet.
+2. **Frontend token storage.** In memory only, session storage, or local storage. Trade-off between XSS exposure and convenience on refresh.
+3. **Token lifetime.** Proposed: short-lived access token, no refresh token in the MVP.
+4. **Employee deactivation.** Whether to check an "active" flag on each request or accept expiry-based invalidation.
+5. **Error status codes** for "no open shift on Clock Out" (`404` versus `409`) and final error response shape.
+6. **Sanity checks on API time.** Whether to compare the API time with the server's clock as a log-only anomaly signal. It must never influence the stored value, and doing so needs care to stay consistent with the time-source constraint.
+7. **Handling of very long open shifts.** Whether to display a warning after a threshold (for example 16 hours). No automatic closing is planned.
+8. **Testing scope.** Which scenarios get automated tests: DST transitions, sequence rules, concurrency, and time API failure modes are the priority.
+9. **Database setup path.** EF Core migrations applied by a command versus at startup; to be settled with the README.
+
+## Out of scope for the MVP
+
+| Feature | Reason |
+|---|---|
+| Roles, admin UI, manager approvals | No MVP workflow needs them; avoids a large permission surface. |
+| Manual corrections of shifts, audit log | Requires approval flows and audit design; documented as the main next step. |
+| Automatic closing of forgotten shifts | Any automatic end time would be invented data. Needs a product decision and a correction flow. |
+| Reports, charts, Excel export | Shallow features that do not strengthen the core. |
+| Breaks, overtime rules, labor-law calculations | Jurisdiction-specific and not requested. |
+| Registration, password reset, MFA, account lockout | Identity management is outside the core problem. |
+| Offline mode or queued punches | Conflicts with the "time from external API at the moment of punching" constraint. |
+| Multiple time zones per employee | The business zone is fixed to Zurich. |
+| Geofencing or IP restrictions | Not requested; adds privacy and configuration concerns. |
+| Localization of the UI | English only. |
+
+## Known limitations (so far)
+
+- Punching is unavailable while the external time API is unavailable (by design).
+- Recorded time reflects the moment the API answered, not the DB commit moment.
+- JWTs cannot be revoked before expiry.
+- No rate limiting or lockout on login.
+- No way to correct a forgotten Clock Out.
+- No audit history beyond the shift row itself.
+
+## Verification status
+
+| Item | Status |
+|---|---|
+| Unique filtered index prevents two open shifts | Not implemented |
+| Check constraint on Clock Out >= Clock In | Not implemented |
+| Backend-only time retrieval with retries | Not implemented |
+| Fail-closed behavior on API failure | Not implemented |
+| JWT authentication and identity from claims | Not implemented |
+| DST-correct duration calculation | Not implemented |
+| Automated tests | Not implemented |
+
+## Change log
+
+| Date | Change |
+|---|---|
+| 2026-11-16 | Initial version: Decisions 1-3, assumptions, open items, out-of-scope list. No code written. |
