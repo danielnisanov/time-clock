@@ -11,7 +11,7 @@ A Time Clock (attendance) system: employees clock in and out of shifts.
 - Frontend: React
 - Decisions and their reasoning live in `DECISIONS.md`. Plans live in `docs/plans/`. The log of how Claude Code was used lives in `docs/claude-code-log.md`.
 
-Current stage: scaffold complete (plan 001 step 2, plan 002). No schema, authentication, time provider or attendance endpoints exist yet. Do not start the next step unless asked.
+Current stage: data model complete (plan 001 step 3, plan 003). No authentication, time provider or attendance endpoints exist yet. Do not start the next step unless asked.
 
 ## Hard rules
 
@@ -83,8 +83,9 @@ If you are unsure whether a use of the clock is allowed, ask.
 Keep this section accurate: only list commands that were actually run and work. Run from the repository root unless stated otherwise. Last verified 2026-11-16.
 
 - Build backend: `dotnet build TimeClock.sln`
-- Run backend tests: _TBD (test project is created in step 3)_
-- Apply database migrations: _TBD (step 3, open item 9)_
+- Run backend tests: `dotnet test --solution TimeClock.sln` (requires Docker; check `docker info` first). Single test: add `--filter-method "*.TestName"`.
+- Apply database migrations: automatic at API startup in `Development` (Decision 8). Elsewhere: set `ConnectionStrings__TimeClock`, then `dotnet tool restore` and `dotnet ef database update --project src/Backend/TimeClock.Api`
+- Add a migration: set `ConnectionStrings__TimeClock` to any value (no connection is opened), then `dotnet ef migrations add <Name> --project src/Backend/TimeClock.Api --output-dir Data/Migrations`. Review the generated SQL (`dotnet ef migrations script`) for clock functions and defaults.
 - Start SQL Server and API (Docker Compose): `docker compose up -d --build` (requires `.env`, copied from `.env.example`)
 - Start SQL Server only: `docker compose up -d db`
 - Stop: `docker compose down` (add `-v` to delete the database volume)

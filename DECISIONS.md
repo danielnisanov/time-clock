@@ -432,8 +432,12 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 
 | Item | Status |
 |---|---|
-| Unique filtered index prevents two open shifts | Not implemented |
-| Check constraint on Clock Out >= Clock In | Not implemented |
+| Unique filtered index prevents two open shifts | **Verified 2026-11-16 by automated test**, red then green (outputs below): `Second_active_shift_for_same_employee_is_rejected_by_database` failed against a migration without `IX_Shifts_EmployeeId_Active` and passed with it (SQL Server error 2601). `Active_shifts_for_different_employees_are_allowed` and `New_active_shift_is_allowed_after_previous_one_is_closed` pass (index is per employee and filtered). Concurrent requests are not tested yet (step 5). |
+| Check constraint on Clock Out >= Clock In | **Verified 2026-11-16 by automated test** `Clock_out_before_clock_in_is_rejected_by_database` (SQL Server error 547, constraint `CK_Shifts_ClockOutUtc_NotBeforeClockInUtc`). |
+| Time columns `datetime2(3)` with no database default | **Verified 2026-11-16**: model test `Time_columns_are_datetime2_3_without_database_default` passes, and fails when `HasDefaultValueSql("GETUTCDATE()")` is added temporarily (mutation check, reverted). The generated SQL script contains no `GETDATE`, `GETUTCDATE`, `SYSDATETIME`, `SYSUTCDATETIME`, `CURRENT_TIMESTAMP` or `DEFAULT`. |
+| Migrations applied at startup in Development only | **Verified manually 2026-11-16**: Compose from an empty volume (`docker compose down -v`, `up -d --build`, API environment `Development`) applied `InitialCreate` and `/health` returned `200`. The same image in `Production` against a new database name applied nothing (database not created, `/health` `503`). |
+| Explicit migration command outside Development | **Verified manually 2026-11-16**: `dotnet ef database update` (environment unset) against a new database created `Employees`, `Shifts` and the filtered unique index, with 0 employees (no seed). Database dropped afterwards. |
+| Demo seed: Development only, hashed, idempotent | **Verified manually 2026-11-16**: three employees created on first start; hashes 84 characters with the ASP.NET Core v3 format marker (`AQAA`); still 3 employees after an API restart; none created by the explicit command or in `Production`. |
 | TimeAPI.io v1 response format (fields, offset, zone echo, error on unknown zone) | Checked manually with `curl` on 2026-11-16 against the live API; raw responses in `docs/spikes/001-time-provider-responses.md`. Not yet covered by code or tests. |
 | Backend-only time retrieval with retries | Not implemented |
 | Response validation, including offset against Zurich rules | Not implemented |
@@ -441,7 +445,7 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 | Fail-closed behavior on API failure | Not implemented |
 | JWT authentication and identity from claims | Not implemented |
 | DST-correct duration calculation | Not implemented |
-| Automated tests | Not implemented |
+| Automated tests | 5 database and model tests pass (`dotnet test --solution TimeClock.sln`, 2026-11-16). No tests yet for the time provider, sequence rules, concurrency or DST. |
 | Backend builds (`dotnet build`, 0 warnings) | Verified manually 2026-11-16 |
 | API fails at startup without a connection string | Verified manually 2026-11-16 (`dotnet run`, unhandled `InvalidOperationException` with a clear message) |
 | API container fails at startup without `Europe/Zurich` data | Verified manually 2026-11-16: image run with an empty `tmpfs` over `/usr/share/zoneinfo` exited after about 2 s with "Time zone 'Europe/Zurich' is not available on this host" (exit code 139). The same image without the override started normally. |
@@ -449,6 +453,37 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 | Docker Compose: SQL Server healthy, API reaches it | Verified manually 2026-11-16: `docker compose up -d --build`, db `healthy`; `/health` returned `503` without the database, `200` after a temporary `CREATE DATABASE TimeClock`, `503` again after dropping it. Same check passed with `dotnet run` on the host using `127.0.0.1,1433`. |
 | Frontend installs, lints, builds and serves | Verified manually 2026-11-16 (`npm ci`, `npm run lint`, `npm run build`, `npm run dev` serving the page titled "Time Clock") |
 | Vite proxy forwards `/api` to the API | Verified manually 2026-11-16: `/api/x` through port 5173 returned `404` with `Server: Kestrel`; with the API stopped it returned `502` |
+
+### Evidence: red-green run for the active-shift index (2026-11-16)
+
+Both runs were made after confirming that `docker info` worked. An earlier "red" run failed because the Docker engine was unavailable (`DockerUnavailableException` before any database access). It was discarded and is not evidence.
+
+**Red:** migration `InitialCreate` generated without `IX_Shifts_EmployeeId_Active`. Command: `dotnet test --solution TimeClock.sln --no-build --filter-method "*.Second_active_shift_for_same_employee_is_rejected_by_database"`. The SQL Server container started, migrations were applied, and the assertion failed: the database accepted a second active shift.
+
+```
+failed TimeClock.Api.Tests.ShiftConstraintTests.Second_active_shift_for_same_employee_is_rejected_by_database (713ms)
+  Assert.Throws() Failure: No exception was thrown
+  Expected: typeof(Microsoft.EntityFrameworkCore.DbUpdateException)
+Test run summary: Failed!
+  total: 1
+  failed: 1
+  succeeded: 0
+  skipped: 0
+  duration: 16s 862ms
+```
+
+**Green:** filtered unique index added to `ShiftConfiguration`, `InitialCreate` regenerated (it now contains `IX_Shifts_EmployeeId_Active`, `unique: true`, `filter: "[ClockOutUtc] IS NULL"`), same command:
+
+```
+Test run summary: Passed!
+  total: 1
+  failed: 0
+  succeeded: 1
+  skipped: 0
+  duration: 14s 682ms
+```
+
+The red state existed only in the working tree; no commit contains the migration without the index.
 
 ## Change log
 
@@ -462,3 +497,4 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 | 2026-11-16 | Scaffold verification results added to the verification table. |
 | 2026-11-16 | Decision 7 (Testcontainers for database tests) and Decision 8 (migrations automatic in Development only). Resolved open item 9. No code written. |
 | 2026-11-16 | Decision 3: provider instant floored to milliseconds. Resolved open item 4 (no `IsActive`), added the matching known limitation and out-of-scope entry. Plan 003 approved. |
+| 2026-11-16 | Step 3 implemented: data model, migration, Development-only migration and seed, test project. Decision 7 updated (Microsoft.Testing.Platform). Verification table and red-green evidence added. |

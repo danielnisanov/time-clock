@@ -5,6 +5,12 @@
 **Covers:** Plan 001 step 3.
 **Related:** `DECISIONS.md` Decisions 2, 7 and 8; open item 4
 
+**Outcome (2026-11-16):** Implemented and verified (see the `DECISIONS.md` verification table and red-green evidence). Deviations from this plan:
+
+- `global.json` opts in to Microsoft.Testing.Platform, and the VSTest packages are not used: required by the .NET 10 SDK for xUnit v3 (Decision 7).
+- `Microsoft.Extensions.Identity.Core` is not referenced as a package, because `PasswordHasher` is part of the ASP.NET Core shared framework (NuGet warning NU1510).
+- The model test checks the configured relational annotations instead of `GetDefaultValue()`, which reports the CLR default for non-nullable properties. A mutation check (temporary `GETUTCDATE()` default) confirmed that the test catches a database default.
+
 ## 1. Entities
 
 `Employee`

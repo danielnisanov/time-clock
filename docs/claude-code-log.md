@@ -33,6 +33,21 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
   - **Correction:** Claude Code stated that Microsoft publishes .NET 10 images only on Ubuntu and Alpine. The developer asked for the source. A full check of the MCR tag lists and the official dotnet-docker tag listing showed the claim was incomplete: Azure Linux 3.0 images also exist (the original tag filter excluded them), and Debian `trixie` images existed only for .NET 10 previews 1 to 5. The core conclusion (no Debian GA image) held. The reasoning, with sources, is now in `DECISIONS.md` Decision 6, and the Dockerfile comment was corrected (the base image already includes `tzdata`).
 - **Outcome:** Four scaffold commits. Builds, startup checks, Compose, the database connection, the frontend and the proxy were verified manually. No automated tests exist yet; no schema, authentication or attendance logic.
 
+### 2026-11-16: Data model, migration and first tests (plan 001 step 3, plan 003)
+
+- **Task:** Plan and implement the entities, the migration with the database invariants, the Development-only migration and seed, and the test project, with a red-green run of the first database test.
+- **What Claude Code did:** Wrote plan 003 with options for time precision, seeding and `IsActive`. Implemented the model and the migration. Ran the first test red (migration without the filtered index) and then green, and added the remaining constraint and model tests. Verified the Compose flow from an empty volume, the Production path (no migration) and the explicit `dotnet ef database update` path (no seed).
+- **What the developer decided or corrected:**
+  - Chose `datetime2(3)` with **floor** truncation (not rounding), a narrow second exception in `CLAUDE.md` rule 2 for demo passwords, and no `IsActive`.
+  - Required red and green outputs as evidence in `DECISIONS.md`, and a `docker info` check before every test run, with no evidence kept if Docker is unavailable.
+- **Invalid evidence, discarded:** the first "red" run did not fail on the assertion. Testcontainers threw `DockerUnavailableException` because the Docker engine was returning `500 Internal Server Error`, so no database was ever reached. The run was not recorded as evidence. The valid red run (assertion `No exception was thrown`) was made after Docker Desktop was restarted and `docker info` worked.
+- **Recurring problem:** the Docker Desktop Linux engine stopped responding with `500` twice in one day, once in step 2 and once in step 3, each time after working earlier in the session. Each time the work stopped until the developer restarted Docker Desktop; the second time it was also updated. A Troubleshooting section was added to the README.
+- **Other issues found during the step:**
+  - The first version of the model test checked `GetDefaultValue()`, which returns `DateTime.MinValue` for non-nullable properties even without a configured default, so the test failed for the wrong reason. It was changed to check the relational annotations, and a temporary `GETUTCDATE()` default confirmed that the test now catches the real problem.
+  - The .NET 10 SDK rejected VSTest with xUnit v3; switched to Microsoft.Testing.Platform in `global.json`.
+  - A combined shell command was blocked by a Claude Code safety check (a `docker run --rm` in the same command as a `sh -c` script). It was not run, and was split into simple commands.
+- **Outcome:** 5 tests pass. The data model, migration, Development-only migration and seed are verified. No authentication, time provider or attendance endpoints yet.
+
 ## Template for future entries
 
 ```
