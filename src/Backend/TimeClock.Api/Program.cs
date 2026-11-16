@@ -21,6 +21,14 @@ var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
+    // Decision 8: the schema is migrated automatically only in Development. Every other
+    // environment applies migrations with an explicit command.
+    await using (var scope = app.Services.CreateAsyncScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<TimeClockDbContext>();
+        await db.Database.MigrateAsync();
+    }
+
     app.MapOpenApi();
 }
 
@@ -29,4 +37,4 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHealthChecks("/health");
 
-app.Run();
+await app.RunAsync();
