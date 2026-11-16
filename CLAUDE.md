@@ -43,7 +43,9 @@ If you are unsure whether a use of the clock is allowed, ask.
 
 - The employee is identified only from the validated JWT. Never accept an employee ID from the request body, query string, or route for attendance actions.
 - Passwords are stored only as salted hashes. Never log passwords or tokens.
-- Never commit real secrets, signing keys, or production values. The single exception is the clearly marked development-only SA password in `.env.example`, used only by the local SQL Server container, which listens on `127.0.0.1` and holds demo data. It must not be reused anywhere else.
+- Never commit real secrets, signing keys, or production values. There are exactly two exceptions, both for local demo use only:
+  1. The clearly marked development-only SA password in `.env.example`, used only by the local SQL Server container, which listens on `127.0.0.1` and holds demo data. It must not be reused anywhere else.
+  2. The clearly marked demo account passwords in the Development-only seed (`Data/DevelopmentSeed.cs`) and in the README "Demo accounts" table. The seed runs only in the `Development` environment. These accounts and passwords must never be created, configured, or used in any other environment, and no other credentials may be added to the seed or the README.
 
 ### 3. Data integrity
 

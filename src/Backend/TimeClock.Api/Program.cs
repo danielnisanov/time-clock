@@ -12,7 +12,17 @@ var connectionString = builder.Configuration.GetConnectionString("TimeClock")
     ?? throw new InvalidOperationException(
         "Connection string 'TimeClock' is not configured. See README.md for local setup.");
 
-builder.Services.AddDbContext<TimeClockDbContext>(options => options.UseSqlServer(connectionString));
+builder.Services.AddDbContext<TimeClockDbContext>(options =>
+{
+    options.UseSqlServer(connectionString);
+
+    // Demo employees exist only in Development (CLAUDE.md rule 2). EF Core runs the seed
+    // when migrations are applied at startup.
+    if (builder.Environment.IsDevelopment())
+    {
+        options.UseAsyncSeeding(DevelopmentSeed.SeedAsync);
+    }
+});
 builder.Services.AddHealthChecks().AddDbContextCheck<TimeClockDbContext>();
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
