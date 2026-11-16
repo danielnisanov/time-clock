@@ -123,7 +123,7 @@ The most important invariant, "at most one open shift per employee", maps direct
 
 ## Decision 3: Time comes from an external API, with bounded retries and fail-closed behavior
 
-**Status:** Decided (policy). The specific API provider is **Open**.
+**Status:** Decided (policy and provider).
 
 ### Decision
 
@@ -132,6 +132,33 @@ The most important invariant, "at most one open shift per employee", maps direct
 - The call has a short timeout and a small, bounded number of retries for transient failures.
 - If the time cannot be obtained or the response is invalid, the operation is rejected and no attendance data changes (fail closed).
 - The browser clock and the server's local clock are never used as a fallback, a default, or a cache of last-known time.
+- The provider is **TimeAPI.io**, endpoint `GET https://timeapi.io/api/v1/time/current/zone?timezone=Europe/Zurich`. There is a single provider in the MVP and no secondary provider (see Future improvements).
+
+### Provider selection (spike, 2026-11-16)
+
+A short spike called candidate providers with `curl` from the developer's machine on 2026-11-16. These are observations from one network on one day, not a reliability measurement. Raw TimeAPI.io responses are kept as evidence in `docs/spikes/001-time-provider-responses.md`.
+
+| Provider and endpoint | Result | Unambiguous instant | Notes |
+|---|---|---|---|
+| **TimeAPI.io** `/api/v1/time/current/zone?timezone=Europe/Zurich` (chosen) | 12 of 12 requests returned `200`, about 0.26 to 0.52 s | Yes: `date_time` carries an offset (for example `2026-11-16T14:52:05.853685+01:00`), plus `utc_offset_seconds` and `timezone` | No API key. OpenAPI document published at `/swagger/v1/swagger.json`. No documented rate limits or SLA were found. An unknown zone returns `400` with a plain-text body (`Invalid Timezone`), although the OpenAPI document describes a ProblemDetails body. |
+| TimeAPI.io legacy `/api/time/current/zone?timeZone=Europe/Zurich` | `200` | **No**: `dateTime` has no offset | Rejected: ambiguous during the autumn fall-back hour. Must not be used. |
+| WorldTimeAPI `/api/timezone/Europe/Zurich` | 0 of 12 requests succeeded (connection reset or TLS failure, over HTTP and HTTPS) | Not observed | Rejected: unreachable from the test network. It could not be determined whether the outage is global or network-specific; reviewers could hit the same problem. |
+| Time.now `/developer/api/timezone/Europe/Zurich` | 11 of 11 requests returned `200`, about 0.46 s | Yes: `utc_datetime` in UTC, `unixtime`, and `datetime` with an offset | No API key. Unknown zone returns `404` with a JSON error. Response echoes the caller's IP address. Usage and attribution terms could not be read in full. Best candidate for a future secondary provider. |
+
+Reasons for choosing TimeAPI.io: an unambiguous instant with an explicit offset, the requested zone echoed back, a published schema, no API key, and consistent success during the spike. The main weakness is the absence of documented limits or an SLA, recorded under Known limitations.
+
+### Response validation
+
+A response is accepted only if all of the following hold. Otherwise it is an invalid response: not retried, operation rejected with `503`, nothing written.
+
+1. HTTP status is `2xx`. Error responses are classified by status code only; their body is never parsed, because the provider's error body format does not match its documentation.
+2. The body is valid JSON and contains `date_time`, `timezone` and `utc_offset_seconds`.
+3. `timezone` equals `Europe/Zurich`.
+4. `date_time` parses as a date and time **with an explicit offset**. A value without an offset is rejected.
+5. The offset inside `date_time` equals `utc_offset_seconds`.
+6. The offset matches the `Europe/Zurich` time zone rules for that instant: convert `date_time` to UTC, look up the Zurich UTC offset for that UTC instant in the time zone database, and require it to equal the offset received. This catches a provider that applies the wrong DST state, including around the spring-forward and fall-back transitions (for 2026: 2026-03-29 01:00 UTC and 2026-10-25 01:00 UTC).
+
+The recorded value is the UTC instant derived from `date_time`. Check 6 uses the time zone rules database, not the current clock, so it is consistent with the time-source constraint.
 
 ### Context
 
@@ -162,11 +189,24 @@ The product value of an attendance clock is a trustworthy timestamp. Refusing to
 
 - Timeout, connection failure, HTTP `5xx`, or `429`: treated as transient, retried within the retry budget.
 - Other `4xx` responses: treated as non-transient, not retried.
-- Malformed JSON, missing fields, unparseable timestamp, or a time zone other than `Europe/Zurich`: treated as an invalid response, not retried, operation rejected.
+- Malformed JSON, missing fields, unparseable timestamp, a timestamp without an offset, a time zone other than `Europe/Zurich`, or an offset that disagrees with `utc_offset_seconds` or with the Zurich time zone rules for that instant: treated as an invalid response, not retried, operation rejected (see Response validation).
 - Retry budget exhausted: API returns `503 Service Unavailable` with a stable error code (for example `TIME_SERVICE_UNAVAILABLE`) and a user-friendly message. Nothing is written.
 - Response returns local time without an offset: the Zurich fall-back hour is ambiguous. The chosen provider must expose an unambiguous instant (UTC or an offset). This is a selection criterion for the provider.
 - Implausible value (for example earlier than the employee's latest recorded shift time): rejected rather than stored.
 - Time API returns a successful response but the database write then fails: nothing is recorded, the user sees an error and may retry with a fresh time.
+
+### Testing approach for the time provider
+
+The HTTP implementation is tested with mocked HTTP responses (a stub `HttpMessageHandler` behind the typed `HttpClient`), so no test calls the real provider. Required scenarios:
+
+- Timeout on every attempt: retries up to the limit, then `503`.
+- Timeout, then success within the retry budget: succeeds with the returned instant.
+- Transient HTTP errors (`5xx`, `429`): retried; when the budget is exhausted, `503`.
+- Non-transient HTTP errors (other `4xx`): not retried, `503`.
+- Invalid JSON, missing fields, unparseable `date_time`, `date_time` without an offset, wrong `timezone`: not retried, `503`.
+- Offset in `date_time` disagrees with `utc_offset_seconds`: rejected.
+- Offset disagrees with Zurich rules, including instants just before and just after the 2026 spring-forward and fall-back transitions: rejected; correct offsets on both sides: accepted.
+- Retry exhaustion: the number of attempts equals the configured maximum, and no shift row is written (checked at the service level).
 
 ---
 
@@ -176,7 +216,7 @@ The product value of an attendance clock is a trustworthy timestamp. Refusing to
 |---|---|---|
 | A1 | Roughly a handful of demo employees; no scale requirements | The design does not target high throughput. |
 | A2 | The workplace is in Switzerland; Zurich time is the business time | Time zone is fixed in configuration, not per employee. |
-| A3 | Initial parameters: 3 second timeout per attempt, up to 3 attempts, short backoff with jitter | Values are starting points and are configurable. Final values should be confirmed against the chosen provider's behavior. |
+| A3 | Initial parameters: 3 second timeout per attempt, up to 3 attempts, short backoff with jitter | Values are starting points and are configurable. In the 2026-11-16 spike TimeAPI.io answered in about 0.26 to 0.52 s, well within a 3 second timeout. |
 | A4 | Retries use a standard resilience library for `HttpClient` rather than hand-written loops | Fewer bugs, easier to explain. |
 | A5 | SQL Server is run locally through Docker Compose for reviewers | Documented in the README once it exists. |
 | A6 | Password hashing uses the ASP.NET Core password hasher | Salted, iterated hashing without adopting the full Identity framework. |
@@ -184,14 +224,14 @@ The product value of an attendance clock is a trustworthy timestamp. Refusing to
 
 ## Open items (not yet decided)
 
-1. **Time API provider.** Candidates include TimeAPI.io and WorldTimeAPI. Criteria: returns an unambiguous instant, supports the `Europe/Zurich` zone, documented limits, availability without an API key, stable response schema. Needs a short spike to check the real responses before choosing. Nothing has been verified yet.
+1. ~~**Time API provider.**~~ Resolved on 2026-11-16: TimeAPI.io v1. See Decision 3.
 2. **Frontend token storage.** In memory only, session storage, or local storage. Trade-off between XSS exposure and convenience on refresh.
 3. **Token lifetime.** Proposed: short-lived access token, no refresh token in the MVP.
 4. **Employee deactivation.** Whether to check an "active" flag on each request or accept expiry-based invalidation.
 5. **Error status codes** for "no open shift on Clock Out" (`404` versus `409`) and final error response shape.
 6. **Sanity checks on API time.** Whether to compare the API time with the server's clock as a log-only anomaly signal. It must never influence the stored value, and doing so needs care to stay consistent with the time-source constraint.
 7. **Handling of very long open shifts.** Whether to display a warning after a threshold (for example 16 hours). No automatic closing is planned.
-8. **Testing scope.** Which scenarios get automated tests: DST transitions, sequence rules, concurrency, and time API failure modes are the priority.
+8. **Testing scope.** Which scenarios get automated tests: DST transitions, sequence rules, concurrency, and time API failure modes are the priority. The time provider scenarios are decided (see Decision 3, Testing approach); the rest remains open.
 9. **Database setup path.** EF Core migrations applied by a command versus at startup; to be settled with the README.
 
 ## Out of scope for the MVP
@@ -209,9 +249,16 @@ The product value of an attendance clock is a trustworthy timestamp. Refusing to
 | Geofencing or IP restrictions | Not requested; adds privacy and configuration concerns. |
 | Localization of the UI | English only. |
 
+## Future improvements
+
+| Improvement | Notes |
+|---|---|
+| Secondary external time provider | Use a second external provider (Time.now is the best candidate from the spike) when the primary fails after its retries. This does not violate the time-source constraint because both sources are external. Deferred to keep the MVP simple; it adds a second response format, validation path and tests. |
+
 ## Known limitations (so far)
 
 - Punching is unavailable while the external time API is unavailable (by design).
+- Single time provider: an outage or breaking change at TimeAPI.io stops all punches. TimeAPI.io publishes no rate limits or SLA that could be found.
 - Recorded time reflects the moment the API answered, not the DB commit moment.
 - JWTs cannot be revoked before expiry.
 - No rate limiting or lockout on login.
@@ -224,7 +271,10 @@ The product value of an attendance clock is a trustworthy timestamp. Refusing to
 |---|---|
 | Unique filtered index prevents two open shifts | Not implemented |
 | Check constraint on Clock Out >= Clock In | Not implemented |
+| TimeAPI.io v1 response format (fields, offset, zone echo, error on unknown zone) | Checked manually with `curl` on 2026-11-16 against the live API; raw responses in `docs/spikes/001-time-provider-responses.md`. Not yet covered by code or tests. |
 | Backend-only time retrieval with retries | Not implemented |
+| Response validation, including offset against Zurich rules | Not implemented |
+| Mocked HTTP tests for timeout, HTTP errors, invalid JSON, retry exhaustion | Not implemented |
 | Fail-closed behavior on API failure | Not implemented |
 | JWT authentication and identity from claims | Not implemented |
 | DST-correct duration calculation | Not implemented |
@@ -235,3 +285,4 @@ The product value of an attendance clock is a trustworthy timestamp. Refusing to
 | Date | Change |
 |---|---|
 | 2026-11-16 | Initial version: Decisions 1-3, assumptions, open items, out-of-scope list. No code written. |
+| 2026-11-16 | Time provider spike. Chose TimeAPI.io v1 (Decision 3), added response validation including offset check against Zurich rules, mocked HTTP testing approach, Future improvements section, single-provider limitation. Resolved open item 1. No code written. |
