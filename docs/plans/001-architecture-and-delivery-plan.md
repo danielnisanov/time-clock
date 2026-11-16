@@ -127,7 +127,7 @@ Priority scenarios (each to be implemented and run before being claimed in `DECI
 | 0 | Documentation and decisions (this stage) | `DECISIONS.md`, `CLAUDE.md`, this plan |
 | 1 | Time provider spike: evaluate candidate APIs against the criteria | Done 2026-11-16: TimeAPI.io v1 chosen, recorded in `DECISIONS.md` |
 | 2 | Scaffold solution, SQL Server via Docker Compose, EF Core setup | Runnable skeleton, README start |
-| 3 | Data model, migrations, constraints | Schema with invariants |
+| 3 | Data model, migrations, constraints; create the test project with the first database constraint test | Schema with invariants, first passing test |
 | 4 | Time provider, response validation and failure policy | Provider plus mocked HTTP tests |
 | 5 | Auth and shift endpoints | API plus tests |
 | 6 | React UI: login, status, clock in/out, history | Working end to end flow |

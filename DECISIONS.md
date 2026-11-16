@@ -210,6 +210,49 @@ The HTTP implementation is tested with mocked HTTP responses (a stub `HttpMessag
 
 ---
 
+## Decision 4: .NET 10, Controllers, and a single API project
+
+**Status:** Decided (2026-11-16, plan 002)
+
+### Decision
+
+- The backend targets .NET 10 (LTS). `global.json` pins SDK `10.0.404` with `rollForward: latestFeature`, so any .NET 10 SDK at or above 10.0.404 builds the project and an older one fails with a clear message.
+- The API uses Controllers (`[ApiController]`), not Minimal APIs.
+- The backend is a single project, `src/Backend/TimeClock.Api`, organized by folders (`Controllers`, `Data`, `Time`, and later `Shifts`, `Auth`).
+- EF Core packages and the local `dotnet-ef` tool are pinned to the 10.0.x line (10.0.15).
+
+### Context
+
+The project needs a supported runtime for the whole review period, an API style that reviewers can read easily, and a structure that does not add ceremony to a domain with about five endpoints.
+
+### Alternatives Considered
+
+| Alternative | Pros | Cons |
+|---|---|---|
+| .NET 8 | Already installed | Support ended on 2026-11-10. |
+| Minimal APIs | Less ceremony; `TypedResults` make responses explicit | Less familiar to some reviewers; needs discipline to keep `Program.cs` small. |
+| Two projects (Api + Core) | Some compile-time separation between HTTP concerns and shift rules | More wiring for a small domain; risk of pass-through code. |
+| Three or more projects (Clean Architecture) | Strong boundaries | Heavy ceremony; most layers would be pass-through. |
+| **.NET 10, Controllers, one project (chosen)** | Supported until November 2028; familiar; simplest structure | Boundaries enforced by convention and review only. |
+
+### Rationale
+
+Controllers are the most familiar model for reviewers and give automatic validation and ProblemDetails responses. A single project matches the "keep it simple" rule: the important invariants are enforced by the database and by one time abstraction, not by project boundaries.
+
+### Consequences
+
+- Positive: one project to build, run and explain.
+- Limitation: nothing at compile time prevents, for example, a controller from using the `DbContext` directly. This is handled by review and by the rules in `CLAUDE.md`.
+- **Natural next step:** split into `TimeClock.Api` (HTTP, authentication, composition) and `TimeClock.Core` (shift rules, `IAuthoritativeTimeProvider`, data access) when the domain grows or a second host appears (for example a background worker). The folder structure is kept aligned with that split so it stays a mechanical change.
+- EF Core 11 is already released but targets .NET 11 only, so packages are pinned to 10.0.x deliberately.
+
+### Edge Cases
+
+- The template's `WeatherForecast` sample was removed because it calls `DateTime.Now`, which `CLAUDE.md` forbids.
+- A `GET /health` endpoint (EF Core database check) was added so the database connection can be verified; it is not an attendance endpoint and must remain anonymous once authentication is added.
+
+---
+
 ## Working assumptions
 
 | # | Assumption | Notes |
@@ -221,6 +264,7 @@ The HTTP implementation is tested with mocked HTTP responses (a stub `HttpMessag
 | A5 | SQL Server is run locally through Docker Compose for reviewers | Documented in the README once it exists. |
 | A6 | Password hashing uses the ASP.NET Core password hasher | Salted, iterated hashing without adopting the full Identity framework. |
 | A7 | UI language is English only | Per project language rules. |
+| A8 | Local development and the Docker Compose setup use HTTP only (port 5080); HTTPS redirection is not enabled | Avoids certificate setup for reviewers. A real deployment would terminate TLS at a reverse proxy. Revisit if the deployment target changes. |
 
 ## Open items (not yet decided)
 
@@ -286,3 +330,4 @@ The HTTP implementation is tested with mocked HTTP responses (a stub `HttpMessag
 |---|---|
 | 2026-11-16 | Initial version: Decisions 1-3, assumptions, open items, out-of-scope list. No code written. |
 | 2026-11-16 | Time provider spike. Chose TimeAPI.io v1 (Decision 3), added response validation including offset check against Zurich rules, mocked HTTP testing approach, Future improvements section, single-provider limitation. Resolved open item 1. No code written. |
+| 2026-11-16 | Decision 4 (.NET 10, Controllers, single project, split as the natural next step) and assumption A8 (HTTP only locally). Backend skeleton created. |
