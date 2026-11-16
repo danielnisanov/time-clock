@@ -60,7 +60,7 @@ JWT gives a real identity boundary for little code. The key security property, t
 
 - Positive: simple to run and review; the API cannot be used to act on behalf of another employee.
 - Limitation: no registration, password reset, or user management. Demo credentials are documented in the README.
-- Limitation: a stateless JWT cannot be revoked before it expires. Deactivating an employee only takes effect at token expiry unless the API also checks the employee's active flag on each request (see Open items).
+- Limitation: a stateless JWT cannot be revoked before it expires. There is no employee deactivation in the MVP (open item 4, resolved; see Known limitations).
 - Limitation: JWT lifetime validation relies on the server clock. This is an authentication concern, not an attendance timestamp, and is the one permitted use of the local clock (see CLAUDE.md).
 
 ### Edge Cases
@@ -184,6 +184,7 @@ The product value of an attendance clock is a trustworthy timestamp. Refusing to
 - The recorded time is the time at which the API answered, which can be slightly earlier than the moment the row is committed (network and DB latency). Accepted; the difference is small relative to shift length.
 - Time access is behind an abstraction (working name `IAuthoritativeTimeProvider`) so tests can substitute a deterministic implementation. The abstraction does not wrap the system clock; the production implementation is the HTTP client only.
 - The time API call happens before the database transaction starts, so no transaction is held open during network I/O.
+- The instant from the provider is truncated to whole milliseconds by **flooring** (rounding down to the start of the millisecond) before it is used or stored, matching the `datetime2(3)` columns (plan 003). Flooring never produces a time later than the one the API returned, and it makes the value returned to the client identical to the stored value, with no implicit rounding by SQL Server or SqlClient.
 
 ### Edge Cases
 
@@ -316,6 +317,58 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 
 ---
 
+## Decision 7: Integration tests run against SQL Server in Testcontainers
+
+**Status:** Decided (2026-11-16, for plan 003)
+
+### Decision
+
+- Tests that depend on database behavior (unique filtered index, check constraint, unique-violation mapping, concurrency) run against a real SQL Server started by Testcontainers (`Testcontainers.MsSql`), using the same image tag as `docker-compose.yml`.
+- The test database schema is created by applying the real EF Core migrations, not `EnsureCreated`, so the tests prove that the migrations contain the constraints.
+
+### Alternatives Considered
+
+| Alternative | Pros | Cons |
+|---|---|---|
+| EF Core in-memory provider | Fast, no Docker | Has no indexes or constraints; cannot prove any database invariant. |
+| SQLite | Fast; supports partial indexes | Different engine, SQL dialect and error codes; a passing test says little about SQL Server. |
+| Reuse the Docker Compose database | No extra container | Shares state with manual testing; tests depend on the developer having started Compose; harder to isolate. |
+| **Testcontainers (chosen)** | Real SQL Server; isolated, disposable instance per test run; no manual setup | Needs Docker (already required); container start adds roughly tens of seconds per test run. |
+
+### Consequences
+
+- `dotnet test` requires a running Docker engine.
+- Tests are independent of the developer's local Compose data.
+
+---
+
+## Decision 8: Migrations apply automatically only in Development
+
+**Status:** Decided (2026-11-16, for plan 003). Resolves open item 9.
+
+### Decision
+
+- In the `Development` environment, the API applies pending EF Core migrations at startup (`Database.MigrateAsync()`), and seeds the demo employees (see plan 003).
+- In every other environment, the API never changes the schema. Migrations are applied by an explicit command (`dotnet ef database update`, or a reviewed idempotent SQL script from `dotnet ef migrations script --idempotent`).
+- The Docker Compose setup runs the API in `Development`, so the reviewer flow stays one command.
+
+### Alternatives Considered
+
+| Alternative | Pros | Cons |
+|---|---|---|
+| Always migrate at startup | Simplest; schema always current | In production: the app account needs DDL rights, several instances can race, and schema changes go out without review. |
+| Always an explicit command | Same process everywhere; full control | One more manual step for every reviewer and developer. |
+| `EnsureCreated` | No migrations to maintain | Cannot evolve the schema; bypasses migrations entirely. |
+| Migration bundle (`dotnet ef migrations bundle`) | Self-contained executable for deployment pipelines | More tooling than the MVP needs; can be adopted later for non-Development environments. |
+| **Automatic in Development only, explicit elsewhere (chosen)** | One-command reviewer flow; production schema changes stay deliberate | Two paths to document; startup in Development fails if the database is unreachable (Compose waits for the database healthcheck). |
+
+### Consequences
+
+- `GET /health` in the Compose setup becomes `Healthy` once migrations have run.
+- The demo seed never runs outside `Development`, so demo accounts cannot reach other environments through the application.
+
+---
+
 ## Working assumptions
 
 | # | Assumption | Notes |
@@ -334,12 +387,12 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 1. ~~**Time API provider.**~~ Resolved on 2026-11-16: TimeAPI.io v1. See Decision 3.
 2. **Frontend token storage.** In memory only, session storage, or local storage. Trade-off between XSS exposure and convenience on refresh.
 3. **Token lifetime.** Proposed: short-lived access token, no refresh token in the MVP.
-4. **Employee deactivation.** Whether to check an "active" flag on each request or accept expiry-based invalidation.
+4. ~~**Employee deactivation.**~~ Resolved on 2026-11-16: no deactivation in the MVP and no `IsActive` column, because there is no admin UI that could set it. See Known limitations and Out of scope.
 5. **Error status codes** for "no open shift on Clock Out" (`404` versus `409`) and final error response shape.
 6. **Sanity checks on API time.** Whether to compare the API time with the server's clock as a log-only anomaly signal. It must never influence the stored value, and doing so needs care to stay consistent with the time-source constraint.
 7. **Handling of very long open shifts.** Whether to display a warning after a threshold (for example 16 hours). No automatic closing is planned.
 8. **Testing scope.** Which scenarios get automated tests: DST transitions, sequence rules, concurrency, and time API failure modes are the priority. The time provider scenarios are decided (see Decision 3, Testing approach); the rest remains open.
-9. **Database setup path.** EF Core migrations applied by a command versus at startup; to be settled with the README.
+9. ~~**Database setup path.**~~ Resolved on 2026-11-16: automatic in Development only, explicit command elsewhere. See Decision 8.
 
 ## Out of scope for the MVP
 
@@ -351,6 +404,7 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 | Reports, charts, Excel export | Shallow features that do not strengthen the core. |
 | Breaks, overtime rules, labor-law calculations | Jurisdiction-specific and not requested. |
 | Registration, password reset, MFA, account lockout | Identity management is outside the core problem. |
+| Employee deactivation (`IsActive`) | No admin UI could set it; the column would be unused. |
 | Offline mode or queued punches | Conflicts with the "time from external API at the moment of punching" constraint. |
 | Multiple time zones per employee | The business zone is fixed to Zurich. |
 | Geofencing or IP restrictions | Not requested; adds privacy and configuration concerns. |
@@ -368,6 +422,7 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 - Single time provider: an outage or breaking change at TimeAPI.io stops all punches. TimeAPI.io publishes no rate limits or SLA that could be found.
 - Recorded time reflects the moment the API answered, not the DB commit moment.
 - JWTs cannot be revoked before expiry.
+- No employee deactivation: removing an employee's access requires a database change, and a token that was already issued stays valid until it expires.
 - No rate limiting or lockout on login.
 - No way to correct a forgotten Clock Out.
 - No audit history beyond the shift row itself.
@@ -404,3 +459,5 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 | 2026-11-16 | Decision 5 (React + TypeScript + Vite). Frontend skeleton created. |
 | 2026-11-16 | Decision 6 (Docker Compose for SQL Server and API, dev-only password in `.env.example`, Ubuntu `noble` image with `tzdata`, base image findings with sources). `CLAUDE.md` rule 2 updated for the dev-only password. |
 | 2026-11-16 | Scaffold verification results added to the verification table. |
+| 2026-11-16 | Decision 7 (Testcontainers for database tests) and Decision 8 (migrations automatic in Development only). Resolved open item 9. No code written. |
+| 2026-11-16 | Decision 3: provider instant floored to milliseconds. Resolved open item 4 (no `IsActive`), added the matching known limitation and out-of-scope entry. Plan 003 approved. |

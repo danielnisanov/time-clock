@@ -47,6 +47,7 @@ Reasoning: the domain is small. More layers would add indirection without protec
   5. That offset equals `utc_offset_seconds`.
   6. That offset equals the `Europe/Zurich` offset, from the time zone rules database, for the same UTC instant (covers DST transitions).
 - Any validation failure is an invalid response: not retried, `503`, nothing written.
+- The accepted UTC instant is floored to whole milliseconds (rounded down, never up) before it is returned, to match the `datetime2(3)` columns (plan 003).
 
 ## 4. Data model (draft)
 
@@ -58,7 +59,7 @@ Reasoning: the domain is small. More layers would add indirection without protec
 | `Username` | Unique |
 | `DisplayName` | Shown in UI |
 | `PasswordHash` | Salted hash |
-| `IsActive` | See open item about deactivation |
+| ~~`IsActive`~~ | Not included: no deactivation in the MVP (open item 4 resolved) |
 
 `Shifts`
 
