@@ -42,7 +42,8 @@ If you are unsure whether a use of the clock is allowed, ask.
 ### 2. Identity
 
 - The employee is identified only from the validated JWT. Never accept an employee ID from the request body, query string, or route for attendance actions.
-- Passwords are stored only as salted hashes. Never log passwords or tokens. Never commit secrets or signing keys.
+- Passwords are stored only as salted hashes. Never log passwords or tokens.
+- Never commit real secrets, signing keys, or production values. The single exception is the clearly marked development-only SA password in `.env.example`, used only by the local SQL Server container, which listens on `127.0.0.1` and holds demo data. It must not be reused anywhere else.
 
 ### 3. Data integrity
 

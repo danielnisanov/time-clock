@@ -277,6 +277,45 @@ Controllers are the most familiar model for reviewers and give automatic validat
 
 ---
 
+## Decision 6: Local run with Docker Compose (SQL Server and API)
+
+**Status:** Decided (2026-11-16, plan 002)
+
+### Decision
+
+- `docker-compose.yml` runs SQL Server 2022 (`mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04`) and the API, built from `src/Backend/TimeClock.Api/Dockerfile`.
+- The reviewer creates `.env` from `.env.example`. `.env.example` contains a clearly marked, development-only SA password. Both ports (1433 and 5080) are bound to `127.0.0.1` only.
+- Compose builds the API connection string from the same `.env` value, so the password is defined in one place.
+- The API image is `mcr.microsoft.com/dotnet/aspnet:10.0.15-noble` (Ubuntu 24.04). `tzdata` is installed explicitly, the build fails if `/usr/share/zoneinfo/Europe/Zurich` is missing, and the application refuses to start if the `Europe/Zurich` rules cannot be loaded.
+
+### Base image: why not Debian
+
+The developer asked for a Debian-based image or an explicit `tzdata` installation. Findings, checked on 2026-11-16:
+
+- **No Debian-based .NET 10 GA image exists.** The MCR tag lists (`https://mcr.microsoft.com/v2/dotnet/aspnet/tags/list`, and the same for `sdk` and `runtime`) contain Debian tags for .NET 10 only for previews 1 to 5 (`10.0.0-preview.N-trixie-slim`). Debian `bookworm` tags stop at .NET 9.
+- **The GA Linux options are** Ubuntu 24.04 (`noble`, plus `chiseled` variants), Ubuntu 26.04 (`resolute`, plus `chiseled` variants), Alpine (3.22 to 3.24) and Azure Linux 3.0 (including `distroless`). This matches the official "Full Tag Listing" in `https://github.com/dotnet/dotnet-docker/blob/main/README.aspnet.md`.
+- **The `noble` base already includes tzdata:** the official `runtime-deps` Dockerfile (`src/runtime-deps/10.0/noble/amd64/Dockerfile` in the same repository) installs `tzdata` and `tzdata-legacy`. Inside the built image, `dpkg` reports `tzdata 2026e-0ubuntu0.24.04.1`.
+
+Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explicit `tzdata` installation as approved. The chiseled, distroless and Alpine variants were not evaluated.
+
+### Alternatives Considered
+
+| Alternative | Pros | Cons |
+|---|---|---|
+| SQL Server only in Compose; API via `dotnet run` | No Dockerfile | Reviewer must configure a connection string (user secrets or environment variables). |
+| **SQL Server and API in Compose (chosen)** | One configuration file, one command; same image shape as a deployment | A Dockerfile to maintain; slower edit-run loop than `dotnet run` (developers can still use `dotnet run`). |
+| Placeholder password in `.env.example` | Nothing secret-looking in the repository | One more manual step for every reviewer. |
+| **Marked dev-only password in `.env.example` (chosen)** | Reviewer only copies the file | A password is committed. Accepted because it is local-only and demo-only; `CLAUDE.md` rule 2 states this single exception. |
+
+### Consequences
+
+- The API connects as `sa`. Acceptable for local development only; a real deployment would use a least-privilege login.
+- `GET /health` reports `Unhealthy` (`503`) until the `TimeClock` database exists. Creating the schema is part of plan 001 step 3 (open item 9).
+- When running the API on the host with `dotnet run`, the connection string must use `127.0.0.1,1433`, not `localhost,1433`. On Windows `localhost` resolves to IPv6 `::1` first, the container port is bound to IPv4 `127.0.0.1` only, and SqlClient timed out instead of falling back (observed 2026-11-16).
+- The development-only JWT signing key behavior described in plan 002 section 6 is implemented with authentication in plan 001 step 5, not in the scaffold.
+
+---
+
 ## Working assumptions
 
 | # | Assumption | Notes |
@@ -356,3 +395,4 @@ Controllers are the most familiar model for reviewers and give automatic validat
 | 2026-11-16 | Time provider spike. Chose TimeAPI.io v1 (Decision 3), added response validation including offset check against Zurich rules, mocked HTTP testing approach, Future improvements section, single-provider limitation. Resolved open item 1. No code written. |
 | 2026-11-16 | Decision 4 (.NET 10, Controllers, single project, split as the natural next step) and assumption A8 (HTTP only locally). Backend skeleton created. |
 | 2026-11-16 | Decision 5 (React + TypeScript + Vite). Frontend skeleton created. |
+| 2026-11-16 | Decision 6 (Docker Compose for SQL Server and API, dev-only password in `.env.example`, Ubuntu `noble` image with `tzdata`, base image findings with sources). `CLAUDE.md` rule 2 updated for the dev-only password. |
