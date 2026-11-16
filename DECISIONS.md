@@ -185,6 +185,8 @@ The product value of an attendance clock is a trustworthy timestamp. Refusing to
 - Time access is behind an abstraction (working name `IAuthoritativeTimeProvider`) so tests can substitute a deterministic implementation. The abstraction does not wrap the system clock; the production implementation is the HTTP client only.
 - The time API call happens before the database transaction starts, so no transaction is held open during network I/O.
 - The instant from the provider is truncated to whole milliseconds by **flooring** (rounding down to the start of the millisecond) before it is used or stored, matching the `datetime2(3)` columns (plan 003). Flooring never produces a time later than the one the API returned, and it makes the value returned to the client identical to the stored value, with no implicit rounding by SQL Server or SqlClient.
+- Retries and timeouts use `Microsoft.Extensions.Http.Resilience` (Polly v8) with an explicit pipeline: a total timeout, then retries with exponential backoff and jitter, then a timeout per attempt (plan 004). `Retry-After` headers are ignored so the budget stays bounded. `408` is retried as well, as a transient timeout.
+- **Duration measurement versus recorded timestamps.** To enforce the timeouts and wait between retries, the resilience library measures *elapsed durations* internally with the system clock (`TimeProvider.System`). It never produces a point in time that is returned, stored or shown, and it is not called from this project's code. This is different from a *recorded timestamp*, which comes only from the time API. `CLAUDE.md` rule 1 governs recorded timestamps, so this needs no exception there.
 
 ### Edge Cases
 
@@ -370,13 +372,45 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 
 ---
 
+## Decision 9: Automated enforcement of the local-clock ban
+
+**Status:** Decided (2026-11-16, plan 004)
+
+### Decision
+
+- **Backend (now):** `Microsoft.CodeAnalysis.BannedApiAnalyzers` in the API project. `BannedSymbols.txt` lists `DateTime.Now`, `DateTime.UtcNow`, `DateTime.Today`, `DateTimeOffset.Now`, `DateTimeOffset.UtcNow`, `TimeProvider.System`, `Stopwatch`, and `Environment.TickCount`/`TickCount64`. Rule `RS0030` is an error, so any use fails the build.
+- **Frontend (step 6):** an ESLint rule bans `Date.now()` and `new Date()` without arguments.
+- **Database:** the existing model test guards against database defaults on time columns (plan 003).
+- **Allowed exceptions** (`CLAUDE.md` rule 1) are marked with a scoped suppression on one line plus a mandatory marker: `#pragma warning disable RS0030 // CLAUDE.md rule 1 exception: <category> - <reason>`, followed by `#pragma warning restore RS0030`. The allowed categories are `jwt-lifetime` and `logging-diagnostics`. A guard test fails if a suppression has no valid marker, or if `BannedSymbols.txt` no longer lists a required symbol.
+- The test project does not use the analyzer; tests are an allowed exception.
+
+### Alternatives Considered
+
+| Alternative | Pros | Cons |
+|---|---|---|
+| A. BannedApiAnalyzers only | Compile time, semantic (catches `using static` and aliases), visible in the IDE, no false positives | C# only; not SQL text, not the frontend. |
+| B. Test that scans source files | One mechanism for C#, SQL and TypeScript | Text-based: misses aliases and `using static`, false positives in comments, runs only with the tests. |
+| **C. A + ESLint + model test (chosen)** | Each layer guarded by its native tool | Three mechanisms to explain; the frontend part arrives in step 6. |
+
+---
+
+## Decision 10: Error responses use ProblemDetails with a stable `code`
+
+**Status:** Decided (2026-11-16, plan 004). Resolves the response-shape part of open item 5.
+
+- Every API error is an RFC 9457 ProblemDetails response (`application/problem+json`) with an added `code` property that holds a stable, machine-readable identifier, for example `TIME_SERVICE_UNAVAILABLE`.
+- Clients branch on `status` and `code`, never on `title` or `detail` text. No internal details (exception messages, URLs, upstream status codes) are returned.
+- Codes are introduced with the endpoints that produce them (step 5 adds the shift and authentication codes).
+
+---
+
 ## Working assumptions
 
 | # | Assumption | Notes |
 |---|---|---|
 | A1 | Roughly a handful of demo employees; no scale requirements | The design does not target high throughput. |
 | A2 | The workplace is in Switzerland; Zurich time is the business time | Time zone is fixed in configuration, not per employee. |
-| A3 | Initial parameters: 3 second timeout per attempt, up to 3 attempts, short backoff with jitter | Values are starting points and are configurable. In the 2026-11-16 spike TimeAPI.io answered in about 0.26 to 0.52 s, well within a 3 second timeout. |
+| A3 | Initial parameters: 3 second timeout per attempt, up to 3 attempts, short backoff with jitter (base delay 200 ms), and a total budget of 10 seconds for the whole call | Configurable in `appsettings.json`, section `TimeApi`, and validated at startup. In the 2026-11-16 spike TimeAPI.io answered in about 0.26 to 0.52 s, well within a 3 second timeout. The total budget (added in plan 004) bounds the user's wait; the worst case with the defaults is about 9.6 s. |
 | A4 | Retries use a standard resilience library for `HttpClient` rather than hand-written loops | Fewer bugs, easier to explain. |
 | A5 | SQL Server is run locally through Docker Compose for reviewers | Documented in the README once it exists. |
 | A6 | Password hashing uses the ASP.NET Core password hasher | Salted, iterated hashing without adopting the full Identity framework. |
@@ -389,7 +423,7 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 2. **Frontend token storage.** In memory only, session storage, or local storage. Trade-off between XSS exposure and convenience on refresh.
 3. **Token lifetime.** Proposed: short-lived access token, no refresh token in the MVP.
 4. ~~**Employee deactivation.**~~ Resolved on 2026-11-16: no deactivation in the MVP and no `IsActive` column, because there is no admin UI that could set it. See Known limitations and Out of scope.
-5. **Error status codes** for "no open shift on Clock Out" (`404` versus `409`) and final error response shape.
+5. **Error status codes** for "no open shift on Clock Out" (`404` versus `409`). The response *shape* is resolved (Decision 10); the status code is decided in step 5.
 6. **Sanity checks on API time.** Whether to compare the API time with the server's clock as a log-only anomaly signal. It must never influence the stored value, and doing so needs care to stay consistent with the time-source constraint.
 7. **Handling of very long open shifts.** Whether to display a warning after a threshold (for example 16 hours). No automatic closing is planned.
 8. **Testing scope.** Which scenarios get automated tests: DST transitions, sequence rules, concurrency, and time API failure modes are the priority. The time provider scenarios are decided (see Decision 3, Testing approach); the rest remains open.
@@ -498,3 +532,4 @@ The red state existed only in the working tree; no commit contains the migration
 | 2026-11-16 | Decision 7 (Testcontainers for database tests) and Decision 8 (migrations automatic in Development only). Resolved open item 9. No code written. |
 | 2026-11-16 | Decision 3: provider instant floored to milliseconds. Resolved open item 4 (no `IsActive`), added the matching known limitation and out-of-scope entry. Plan 003 approved. |
 | 2026-11-16 | Step 3 implemented: data model, migration, Development-only migration and seed, test project. Decision 7 updated (Microsoft.Testing.Platform). Verification table and red-green evidence added. |
+| 2026-11-16 | Plan 004 approved. Decision 3: resilience library, and the distinction between duration measurement and recorded timestamps. A3: total budget of 10 s. Decision 9 (enforcement, option C) and Decision 10 (ProblemDetails with `code`). |
