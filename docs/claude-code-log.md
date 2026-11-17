@@ -115,7 +115,7 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
   - Required the disconnect, database-failure and deleted-employee cases to be worded as "by design / by code reading, not covered by a test", never "verified".
   - Updated Node personally (winget, 22.23.5) and verified `npm ci`, `npm test` and `npm audit` on it.
 - **Who caught what:**
-  - **Caught by the developer:** the `EBADENGINE` warnings on Node 22.15.1 during step 6. In step 6, Claude Code showed only the last lines of the `npm ci` output, did not see the warnings, and recorded only "passed". The developer raised them in the step 7 request, which led to open item 20.
+  - **Caught by the developer, with a separate Claude chat (not by Claude Code):** the `EBADENGINE` warnings on Node 22.15.1. The developer ran `npm ci` herself and showed the full output in a separate Claude chat, where the warnings were noticed. Claude Code had looked only at the last lines of its own `npm ci` output in step 6 (piped through `tail`), so it never saw the warnings, and it recorded the run as "passed". The developer raised the warnings in the step 7 request, which led to open item 20.
   - **Found by Claude Code in the review:**
     - The existing DST tests inserted rows straight into the database, so plausibility through the fall-back hour was untested at the endpoints.
     - Without the upper bound, `page=2147483647` overflows to a `500`. Shown by the red run.
