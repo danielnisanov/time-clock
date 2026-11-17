@@ -72,6 +72,13 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
 - **Interruption:** Docker Desktop was not running at the start of commit 2 (`docker info` failed with "pipe not found"). Work stopped, no output was kept as evidence, and it resumed after the developer started Docker.
 - **Outcome:** 134 tests pass. All five guards are shown red without their protection and green with it. The API works end to end in Docker Compose. The frontend is not started (step 6; open item 2, token storage, is still open).
 
+### 2026-11-17: Stale statements in DECISIONS.md after step 5
+
+- **Task:** Update `DECISIONS.md` after step 5.
+- **What Claude Code did:** While implementing step 5, Claude Code added the new decisions (10 to 12) and the verification evidence. It did not check the rest of `DECISIONS.md` against them, so stale statements were left behind. For example, the header still said nothing was implemented, and the Decision 2 edge cases contradicted Decisions 10 to 12 ("`409` or `404`" for clock-out without an open shift, and a "running duration" for an open shift).
+- **What the developer decided or corrected:** The stale statements were found in a review done in a separate Claude chat, not by Claude Code itself, and the developer sent them to Claude Code as a list. Claude Code fixed every item on the list in commit `62e8126`. The developer also asked for a scan for other contradictions. That scan, by Claude Code, found six more groups of stale statements and fixed them in the same commit: Decision 1 (signing key source), Decision 3 (edge cases without exact error codes, and the "working name" label), Decision 4 (folder list, and `/health` anonymity still described as future), Decision 6 (JWT key note still in the future tense), Decision 10 (code introduction still in the future tense), and assumption A5. No verification status was changed.
+- **Outcome:** Lesson recorded: a living document drifts away from the code. From now on, each step ends with a scan of `DECISIONS.md` for statements that the code or later decisions contradict (rule added to the `CLAUDE.md` working agreement).
+
 ## Template for future entries
 
 ```
