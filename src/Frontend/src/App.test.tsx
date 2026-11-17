@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { messages } from './messages'
@@ -90,6 +90,31 @@ describe('login and session', () => {
 
     expect(screen.getByRole('button', { name: 'Log in' })).toBeTruthy()
     expect(sessionStorage.getItem(storageKey)).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  // Found by repeated runs (plan 006b follow-up): a request that ends after a deliberate logout
+  // must not show "Your session has ended" on the login screen.
+  it('does not report an ended session for a late 401 after logout', async () => {
+    const lateStatus = deferred()
+    installFetch((request) => {
+      if (request.url === '/api/auth/login') {
+        return loginOk()
+      }
+      if (request.url === '/api/shifts/current') {
+        return lateStatus.promise
+      }
+      return json(200, { items: [], page: 1, pageSize: 10, totalCount: 0 })
+    })
+    render(<App />)
+    logIn()
+    await screen.findByText('Signed in as Anna Keller')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
+    await act(async () => lateStatus.release(problem(401, 'UNAUTHENTICATED')))
+
+    expect(screen.getByRole('button', { name: 'Log in' })).toBeTruthy()
+    expect(screen.queryByText(messages.sessionEnded)).toBeNull()
     expect(screen.queryByRole('status')).toBeNull()
   })
 

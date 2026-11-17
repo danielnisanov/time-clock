@@ -26,7 +26,13 @@ function App() {
     () =>
       createApiClient({
         getToken: () => loadSession()?.accessToken ?? null,
-        onUnauthorized: () => endSession(messages.sessionEnded),
+        // Only an active session can end. After a deliberate logout, a late 401 or a call that
+        // finds no token (an effect that runs after logout) must not show "session ended".
+        onUnauthorized: () => {
+          if (loadSession() !== null) {
+            endSession(messages.sessionEnded)
+          }
+        },
       }),
     [endSession],
   )
