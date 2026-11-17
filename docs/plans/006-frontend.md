@@ -4,6 +4,8 @@
 **Status:** Approved on 2026-11-17. Open items 16 to 18 approved as proposed. Open item 19 approved with an addition: for clock-in and clock-out, a `500`, and a `502`, `503` or `504` without a `code`, also mean "outcome unknown" (it may not have been recorded; refresh the status once with a `GET`, never repeat the action). Only `503 TIME_SERVICE_UNAVAILABLE` and `503 TIME_NOT_PLAUSIBLE` keep "Nothing was recorded". For read-only calls, a `502`, `503` or `504` without a `code` still means "server unreachable". Section 6.2 reflects this.
 **Covers:** Plan 001 step 6.
 
+**Superseded in part by plan 006b (2026-11-17):** the display format (`2026-11-17 11:05:13 (UTC+01:00)` became `17 Nov 2026`, `11:05` and a muted `UTC+01:00`), the duration format (`8 h 05 min 03 s` became `8 h 05 min`), the pending text and the confirmation texts. The examples below show the format of plan 006 as it was approved.
+
 **Outcome (2026-11-17):** Implemented in the commit sequence of section 14 and verified (see the `DECISIONS.md` verification table and the red-green evidence for six guards). Deviations from this plan:
 
 - The `401` red-green (number 3 in section 10) was run in commit 7, not commit 6, because the first authenticated call (the status) arrives with the status screen.

@@ -527,8 +527,8 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 ### Decision
 
 - **No browser clock, anywhere.** The frontend never creates, reads or sends a time. Punch requests have no body, no query string and no employee id. Enforced by ESLint (Decision 9).
-- **Display is string formatting only.** The API's Zurich value (for example `2026-11-17T11:05:13.450+01:00`) is reshaped as text to `2026-11-17 11:05:13 (UTC+01:00)`, with the offset always shown so the fall-back hour stays unambiguous (open item 17). No `Date` or `Intl` object is used, so the browser's time zone is never consulted. A value that does not match the expected pattern is shown unchanged. Durations come only from `durationSeconds`. An active shift shows only "Clocked in since …", with no duration and no timer (Decision 12).
-- **Punches:** the button is disabled while a request is pending, with a "Contacting the time service…" message, and an in-flight guard stops a second request from a quick second click. There is no automatic retry and no client-side timeout (open item 18): aborting in the browser would not stop the server.
+- **Display is string formatting only.** The API's Zurich value (for example `2026-11-17T11:05:13.450+01:00`) is reshaped as text into a date `17 Nov 2026` (month names from a 12-entry lookup table), a time `11:05`, and the offset `UTC+01:00`, which is always shown (smaller and muted) so the fall-back hour stays unambiguous (open item 17). The full value with seconds is kept in a tooltip (`title`). No `Date` or `Intl` object is used, so the browser's time zone is never consulted. A value that does not match the expected pattern is shown unchanged. Durations come only from `durationSeconds`, shown as `8 h 05 min` (minutes floored, never rounded up), or as `42 s` under one minute. **Changed in plan 006b (2026-11-17)** from `2026-11-17 11:05:13 (UTC+01:00)` and `8 h 05 min 03 s`: employees read a date and an hour-and-minute faster than an ISO string, and seconds add noise on the screen. The API still returns full precision. An active shift shows only "Clocked in since …", with no duration and no timer (Decision 12).
+- **Punches:** the button is disabled while a request is pending, with a spinner and the message "Contacting the time service. This can take a few seconds.", and an in-flight guard stops a second request from a quick second click. There is no automatic retry and no client-side timeout (open item 18): aborting in the browser would not stop the server.
 - **Errors are handled by `status` and `code` only**, never by `title` or `detail`. Messages are defined in plan 006 section 6.2. For clock-in and clock-out the outcome is **unknown** after a network failure, after any `500`, and after a `502`, `503` or `504` without a `code`: the message says the punch may not have been recorded, and the status is refreshed once with a `GET`, never by repeating the punch (open item 19). Only `503 TIME_SERVICE_UNAVAILABLE` and `503 TIME_NOT_PLAUSIBLE` say "Nothing was recorded", because the server guarantees it. For read-only calls a `502`, `503` or `504` without a `code` means "server unreachable".
 - **Structure:** plain React state, no routing library, no state management library, no CSS framework. All HTTP goes through one API client module.
 - **Vite proxy target `http://127.0.0.1:5080`.** On the developer's machine `localhost` resolves to `::1` first, and `::1:5080` is refused when the Compose API publishes only on `127.0.0.1`. `localhost` worked only because Node 22 falls back to IPv4 (`autoSelectFamily`); with the fallback off the connection was refused (checked 2026-11-17, plan 006 section 8). `127.0.0.1` also works with `dotnet run`, which binds both loopback addresses.
@@ -547,6 +547,28 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 | A routing library | URLs per screen | Two views do not need it |
 | `@testing-library/user-event`, `@testing-library/jest-dom` | More realistic events, nicer matchers | Two more dependencies; `fireEvent` and plain assertions are enough |
 | Frontend in Docker Compose | One command | A third container or nginx configuration; file watching on Windows mounts |
+
+---
+
+## Decision 15: Styling with one global stylesheet and CSS custom properties
+
+**Status:** Decided (2026-11-17, plan 006b).
+
+### Decision
+
+- All styles live in `src/Frontend/src/index.css`.
+- A small palette is defined as CSS custom properties (background, surface, text, muted, border, accent, success, danger) and redefined under `prefers-color-scheme: dark`, so dark mode needs no second set of rules.
+- System font stack, no external fonts, icons or CDN assets. The few icons are inline SVG.
+- Text colors are chosen for WCAG AA contrast (at least 4.5:1).
+
+### Alternatives Considered
+
+| Alternative | Pros | Cons |
+|---|---|---|
+| **One global stylesheet with custom properties (chosen)** | No dependency, no build step; dark mode by redefining variables; easy to review | Global class names, kept few and descriptive |
+| CSS Modules (built into Vite) | Scoped class names | More files and imports for about ten components; little gain at this size |
+| Tailwind or another CSS framework | Fast styling | A new dependency and build configuration |
+| CSS-in-JS (styled-components, Emotion) | Styles next to components | A runtime dependency |
 
 ---
 
@@ -583,7 +605,7 @@ All open items are resolved as of 2026-11-17 (step 7). New questions are added h
 14. ~~**Token of a deleted employee.**~~ Resolved on 2026-11-17: existence check in `OnTokenValidated`, `401`. See Decision 11.
 15. ~~**Status code of a successful clock-in.**~~ Resolved on 2026-11-17: `200` with the shift. See Decision 12.
 16. ~~**Scope of the frontend ESLint clock ban.**~~ Resolved on 2026-11-17: the `Date` global entirely, plus `performance.now`, `Temporal.Now` and `Intl.DateTimeFormat`. See Decision 9.
-17. ~~**Display format of Zurich times.**~~ Resolved on 2026-11-17: `2026-11-17 11:05:13 (UTC+01:00)`, offset always shown. See Decision 14.
+17. ~~**Display format of Zurich times.**~~ Resolved on 2026-11-17: offset always shown. Format changed in plan 006b from `2026-11-17 11:05:13 (UTC+01:00)` to `17 Nov 2026`, `11:05` and a muted `UTC+01:00`. See Decision 14.
 18. ~~**Client-side timeout on punch requests.**~~ Resolved on 2026-11-17: none. See Decision 14.
 19. ~~**Outcome of a punch without a clear answer.**~~ Resolved on 2026-11-17: after a network failure, a `500`, or a `502`, `503` or `504` without a `code`, the punch "may not have been recorded" and the status is refreshed once with a `GET`, never repeating the punch. Only the two `503` codes say "Nothing was recorded". For reads, `502`, `503` and `504` without a `code` mean "server unreachable". See Decision 14.
 20. ~~**Minimum Node version.**~~ Resolved on 2026-11-17: `^22.22.2 || ^24.15.0 || >=26`, the strictest range in the lockfile (`jsdom` 31.0.1 and `w3c-xmlserializer` 6.0.0, tests only), declared in `package.json` `engines` and the README. The developer updated Node on the development machine from 22.15.1 to 22.23.5. See Decision 14 and the verification table.
@@ -611,6 +633,7 @@ All open items are resolved as of 2026-11-17 (step 7). New questions are added h
 | Secondary external time provider | Use a second external provider (Time.now is the best candidate from the spike) when the primary fails after its retries. This does not violate the time-source constraint because both sources are external. Deferred to keep the MVP simple; it adds a second response format, validation path and tests. |
 | On-demand "elapsed time in shift" | An action in the UI that asks the server for the elapsed time of the active shift; the server computes it from a fresh authoritative time. Rejected for now to keep the scope small (Decision 12 lists the alternatives). It would also make a warning for very long open shifts possible (open item 7). |
 | Log-only comparison of the API time with the server clock (open item 6) | Not planned. It puts a local clock read next to the most important rule (`CLAUDE.md` rule 1) for little benefit. Its only real use would be to *detect* a provider time far in the future (Known limitations); it could not prevent it without letting the local clock influence the stored value, which rule 1 forbids. |
+| Daily totals in the history | Group the history by the Zurich date of the clock-in (Decision 2) with a total per day. Not built in the browser: the history is paged (10 shifts per page), so a day can be split across two pages, and a total computed from one page would be wrong for that day without any sign of it. A correct version needs per-day totals computed by the server, which is a new API feature (plan 006b). |
 | Content-Security-Policy for a production build | Limits what an XSS payload can load or run (Decision 13). Not added now because the Vite dev server that reviewers use injects inline scripts. |
 
 ## Known limitations (so far)
@@ -778,4 +801,5 @@ No commit contains a mutated state.
 | 2026-11-17 | Plan 006 approved. Decision 13 (session in `sessionStorage`), Decision 14 (frontend design), Decision 9 frontend rules, CSP future improvement. Resolved open items 2, 16 to 19 and the frontend part of 8. No code written. |
 | 2026-11-17 | Step 6 implemented: ESLint clock ban, proxy target `127.0.0.1`, UI and tests. Verification table and red-green evidence for six guards added. End-of-step consistency scan: header status, Decision 5 proxy target, Decision 9 alternatives row; known limitations extended. |
 | 2026-11-17 | Plan 007 approved. Resolved open items 6 (Future improvements), 7, 8 and 20 (Node minimum). Known limitation for a far-future provider time with manual recovery. |
+| 2026-11-17 | Plan 006b approved (UI polish). Decision 14: new display and duration formats, new pending text. Decision 15 (CSS approach). Future improvement: daily totals computed by the server. |
 | 2026-11-17 | Step 7 implemented: endpoint DST tests, paging and header edge tests, username whitespace pinned, HTML injection ban, Node `engines`, empty `Controllers` folder removed. Decision 10 (`431` exception), Decision 12 (paging bounds; failure cases documented by code reading, not tested), Decision 13 (lint-enforced mitigations), Decision 14 (Node). Verification table and red-green evidence added. End-of-step consistency scan: header status, the step 5 test count row, the step 6 rows now name their Node version. |
