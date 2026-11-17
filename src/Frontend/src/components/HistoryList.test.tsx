@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import { messages } from '../messages'
 import {
@@ -145,7 +145,8 @@ describe('history', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clock in' }))
 
     await screen.findByText('Clocked in at 11:05 (17 Nov 2026, UTC+01:00).')
-    expect(historyRequests(requests)).toHaveLength(2)
+    // The reload is sent by an effect after the render that shows the confirmation: wait for it.
+    await vi.waitFor(() => expect(historyRequests(requests)).toHaveLength(2))
   })
 
   it('ends the session on a 401', async () => {
