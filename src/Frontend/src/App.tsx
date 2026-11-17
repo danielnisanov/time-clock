@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { createApiClient } from './api/client'
 import { clearSession, loadSession, saveSession, type Session } from './auth/tokenStore'
 import { HistoryList } from './components/HistoryList'
+import { ClockIcon } from './components/icons'
 import { LoginForm } from './components/LoginForm'
 import { StatusPanel } from './components/StatusPanel'
 import { messages } from './messages'
@@ -37,27 +38,41 @@ function App() {
   }
 
   return (
-    <main>
-      <h1>Time Clock</h1>
-      {session === null ? (
-        <LoginForm api={api} notice={notice} onLoggedIn={logIn} />
-      ) : (
-        <>
-          <header className="session">
+    <div className="app">
+      <header className="app-header">
+        <h1 className="brand">
+          <ClockIcon />
+          Time Clock
+        </h1>
+        {session !== null && (
+          <div className="user">
             <span>Signed in as {session.displayName}</span>
-            <button type="button" disabled={punchPending} onClick={() => endSession(null)}>
+            <button
+              type="button"
+              className="button"
+              disabled={punchPending}
+              onClick={() => endSession(null)}
+            >
               Log out
             </button>
-          </header>
-          <StatusPanel
-            api={api}
-            onPendingChange={setPunchPending}
-            onShiftsChanged={() => setHistoryVersion((value) => value + 1)}
-          />
-          <HistoryList api={api} version={historyVersion} />
-        </>
-      )}
-    </main>
+          </div>
+        )}
+      </header>
+      <main>
+        {session === null ? (
+          <LoginForm api={api} notice={notice} onLoggedIn={logIn} />
+        ) : (
+          <>
+            <StatusPanel
+              api={api}
+              onPendingChange={setPunchPending}
+              onShiftsChanged={() => setHistoryVersion((value) => value + 1)}
+            />
+            <HistoryList api={api} version={historyVersion} />
+          </>
+        )}
+      </main>
+    </div>
   )
 }
 
