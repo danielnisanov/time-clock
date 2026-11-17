@@ -117,6 +117,47 @@ describe('login and session', () => {
     expect(screen.getByRole('button', { name: 'Log in' })).toBeTruthy()
   })
 
+  it('focuses the username field on first render', () => {
+    api(loginOk)
+    render(<App />)
+
+    expect(document.activeElement).toBe(screen.getByLabelText('Username'))
+  })
+
+  it('has the autocomplete attributes that password managers use', () => {
+    api(loginOk)
+    render(<App />)
+
+    expect(screen.getByLabelText('Username').getAttribute('autocomplete')).toBe('username')
+    expect(screen.getByLabelText('Password').getAttribute('autocomplete')).toBe('current-password')
+  })
+
+  it('shows and hides the password with the toggle', () => {
+    api(loginOk)
+    render(<App />)
+    const password = screen.getByLabelText('Password') as HTMLInputElement
+    expect(password.type).toBe('password')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(password.type).toBe('text')
+    expect(screen.getByRole('button', { name: 'Hide password' }).textContent).toBe('Hide')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide password' }))
+    expect(password.type).toBe('password')
+  })
+
+  it('submits with Enter in the password field (a real form submit)', async () => {
+    const requests = api(loginOk)
+    render(<App />)
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'anna.keller' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } })
+
+    fireEvent.submit(screen.getByRole('form', { name: 'Log in' }))
+
+    expect(await screen.findByText('Signed in as Anna Keller')).toBeTruthy()
+    expect(requests.filter((r) => r.url === '/api/auth/login')).toHaveLength(1)
+  })
+
   it('shows no demo account names or passwords on the login screen', () => {
     api(loginOk)
     const { container } = render(<App />)
