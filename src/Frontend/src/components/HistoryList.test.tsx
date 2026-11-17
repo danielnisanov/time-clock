@@ -64,8 +64,8 @@ describe('history', () => {
     const rows = await historyRegion().findAllByRole('row')
     expect(rows.map((row) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent))).toEqual([
       ['Clock in (Zurich time)', 'Clock out (Zurich time)', 'Duration'],
-      ['2026-11-17 11:05:13 (UTC+01:00)', '—', 'In progress'],
-      ['2026-11-17 11:05:13 (UTC+01:00)', '2026-11-17 19:10:16 (UTC+01:00)', '8 h 05 min 03 s'],
+      ['11:05 (17 Nov 2026, UTC+01:00)', '—', 'In progress'],
+      ['11:05 (17 Nov 2026, UTC+01:00)', '19:10 (17 Nov 2026, UTC+01:00)', '8 h 05 min'],
     ])
   })
 
@@ -117,7 +117,7 @@ describe('history', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clock in' }))
 
-    await screen.findByText('Clocked in at 2026-11-17 11:05:13 (UTC+01:00).')
+    await screen.findByText('Clocked in at 11:05 (17 Nov 2026, UTC+01:00).')
     expect(historyRequests(requests)).toHaveLength(2)
   })
 

@@ -63,7 +63,7 @@ describe('status', () => {
     server(active)
     signedIn()
 
-    expect(await screen.findByText('Clocked in since 2026-11-17 11:05:13 (UTC+01:00), Zurich time.')).toBeTruthy()
+    expect(await screen.findByText('Clocked in since 11:05 (17 Nov 2026, UTC+01:00), Zurich time.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Clock out' })).toBeTruthy()
     const text = screen.getByRole('region', { name: 'Current status' }).textContent ?? ''
     expect(text).not.toMatch(/\d+ h \d{2} min/)
@@ -78,7 +78,7 @@ describe('status', () => {
       server(active)
       signedIn()
 
-      expect(await screen.findByText('Clocked in since 2026-11-17 11:05:13 (UTC+01:00), Zurich time.')).toBeTruthy()
+      expect(await screen.findByText('Clocked in since 11:05 (17 Nov 2026, UTC+01:00), Zurich time.')).toBeTruthy()
     },
   )
 
@@ -125,8 +125,8 @@ describe('punch requests', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Clock in' }))
 
-    expect((await statusRegion().findByRole('status')).textContent).toBe('Clocked in at 2026-11-17 11:05:13 (UTC+01:00).')
-    expect(screen.getByText('Clocked in since 2026-11-17 11:05:13 (UTC+01:00), Zurich time.')).toBeTruthy()
+    expect((await statusRegion().findByRole('status')).textContent).toBe('Clocked in at 11:05 (17 Nov 2026, UTC+01:00).')
+    expect(screen.getByText('Clocked in since 11:05 (17 Nov 2026, UTC+01:00), Zurich time.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Clock out' })).toBeTruthy()
   })
 
@@ -137,7 +137,7 @@ describe('punch requests', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Clock out' }))
 
     expect((await statusRegion().findByRole('status')).textContent).toBe(
-      'Clocked out at 2026-11-17 19:10:16 (UTC+01:00). Shift duration: 8 h 05 min 03 s.',
+      'Clocked out at 19:10 (17 Nov 2026, UTC+01:00). Shift duration: 8 h 05 min.',
     )
     expect(screen.getByText('You are not clocked in.')).toBeTruthy()
   })
