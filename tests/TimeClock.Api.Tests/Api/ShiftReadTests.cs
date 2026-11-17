@@ -110,11 +110,27 @@ public sealed class ShiftReadTests(SqlServerFixture database) : IDisposable
             third.GetProperty("items").EnumerateArray().Select(s => s.GetProperty("clockInUtc").GetString()));
     }
 
+    [Fact]
+    public async Task Largest_allowed_page_is_an_empty_page()
+    {
+        var employee = await database.AddEmployeeAsync();
+        await AddShiftAsync(employee, Utc(2026, 4, 1, 7, 0), Utc(2026, 4, 1, 15, 0));
+
+        // The upper bound keeps (page - 1) * pageSize far from int overflow.
+        var page = await GetJsonAsync(employee, "/api/shifts?page=1000000&pageSize=100");
+
+        Assert.Empty(page.GetProperty("items").EnumerateArray());
+        Assert.Equal(1, page.GetProperty("totalCount").GetInt32());
+        Assert.Equal(1000000, page.GetProperty("page").GetInt32());
+    }
+
     [Theory]
     [InlineData("page=0")]
     [InlineData("pageSize=0")]
     [InlineData("pageSize=101")]
     [InlineData("page=abc")]
+    [InlineData("page=1000001")]
+    [InlineData("page=2147483647&pageSize=100")]
     public async Task Invalid_paging_is_400_validation_failed(string query)
     {
         using var client = _factory.CreateClientFor(await database.AddEmployeeAsync());

@@ -90,6 +90,30 @@ public sealed class AuthenticationTests(SqlServerFixture database) : IDisposable
         Assert.DoesNotContain(response.Headers.WwwAuthenticate, h => h.Parameter?.Contains("error") == true);
     }
 
+    // Malformed or oversized Authorization headers (plan 007). TestServer does not apply Kestrel's
+    // 32 KB header limit; the 431 above that limit was checked by hand against Docker Compose.
+    public static TheoryData<string> MalformedAuthorizationHeaders =>
+    [
+        "Basic YW5uYS5rZWxsZXI6cGFzc3dvcmQ=",
+        "Bearer",
+        "Bearer ",
+        "Bearer a.b.c",
+        "Bearer " + new string('a', 20_000),
+        "Bearer " + new string('a', 7_000) + "." + new string('b', 7_000) + "." + new string('c', 6_000),
+    ];
+
+    [Theory]
+    [MemberData(nameof(MalformedAuthorizationHeaders))]
+    public async Task Malformed_or_oversized_authorization_header_is_rejected_with_401(string header)
+    {
+        using var client = _factory.CreateClient();
+        Assert.True(client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", header));
+
+        var response = await client.GetAsync(UnmarkedEndpoint, Ct);
+
+        await ProblemAssert.IsProblemAsync(response, HttpStatusCode.Unauthorized, "UNAUTHENTICATED");
+    }
+
     [Fact]
     public async Task Token_of_a_deleted_employee_is_rejected_with_401()
     {
