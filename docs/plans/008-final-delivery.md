@@ -1,7 +1,10 @@
 # Plan 008: Final delivery
 
 **Date:** 2026-11-18
-**Status:** Draft, waiting for approval. Only this plan is committed until it is approved.
+**Status:** Approved on 2026-11-18. Open items 21 to 24 approved as proposed, with these additions:
+- 22: the `TIME_API_BASE_URL` line is documented as a testing and demo hook, not a production setting; startup validation still requires `https`; the README shows the `503` with real output.
+- 23: the README says the screenshots show a short demo session made through the app.
+- 24: recorded both in `CLAUDE.md` rule 2 (approved by the developer) and in `DECISIONS.md`.
 **Covers:** Plan 001 step 8.
 **Related:** `CLAUDE.md` (all rules), `DECISIONS.md`, `README.md`, plans 001 to 007 and 006b, `docs/claude-code-log.md`.
 

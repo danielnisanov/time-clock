@@ -46,6 +46,7 @@ If you are unsure whether a use of the clock is allowed, ask.
 - Never commit real secrets, signing keys, or production values. There are exactly two exceptions, both for local demo use only:
   1. The clearly marked development-only SA password in `.env.example`, used only by the local SQL Server container, which listens on `127.0.0.1` and holds demo data. It must not be reused anywhere else.
   2. The clearly marked demo account passwords in the Development-only seed (`Data/DevelopmentSeed.cs`) and in the README "Demo accounts" table. The seed runs only in the `Development` environment. These accounts and passwords must never be created, configured, or used in any other environment, and no other credentials may be added to the seed or the README.
+- Test-only throwaway values (passwords of temporary employees created inside the test databases, and fake API responses in frontend tests) are not credentials and need no exception, provided they are obviously fake, differ from the demo passwords, and are valid in no environment.
 
 ### 3. Data integrity
 

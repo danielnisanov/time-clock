@@ -59,6 +59,7 @@ JWT gives a real identity boundary for little code. The key security property, t
 ### Consequences
 
 - Positive: simple to run and review; the API cannot be used to act on behalf of another employee.
+- Credentials in the repository: only the two `CLAUDE.md` rule 2 exceptions (the development SA password in `.env.example`, the demo passwords in the Development seed and the README). Test-only throwaway values, such as the passwords of temporary employees created inside Testcontainers databases (`"Correct-Horse-Battery-9!"` in `LoginTests`) and fake values in frontend tests (`"secret"`, `"token-abc"`), are not credentials: they are obviously fake, differ from the demo passwords, and are valid in no environment (open item 24, rule 2 as amended on 2026-11-18).
 - Limitation: no registration, password reset, or user management. Demo credentials are documented in the README.
 - Limitation: a stateless JWT cannot be revoked before it expires. There is no employee deactivation in the MVP (open item 4, resolved; see Known limitations).
 - Limitation: JWT lifetime validation relies on the server clock. This is an authentication concern, not an attendance timestamp, and is the one permitted use of the local clock (see CLAUDE.md).
@@ -313,6 +314,7 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 
 ### Consequences
 
+- **Time API URL hook (open item 22):** the `api` service sets `TimeApi__BaseUrl: ${TIME_API_BASE_URL:-https://timeapi.io/}`. It exists only to demonstrate and test a time API failure locally (for example `https://timeapi.invalid/` gives `503 TIME_SERVICE_UNAVAILABLE`). It is not a production setting. The default is the real provider, and startup validation still rejects a URL that is not `https`.
 - The API connects as `sa`. Acceptable for local development only; a real deployment would use a least-privilege login.
 - `GET /health` reports `Unhealthy` (`503`) while the `TimeClock` database is unreachable or does not exist. In the Compose setup the API runs in `Development` and creates the database and schema at startup (Decision 8, which resolved open item 9), so `/health` is `Healthy` once startup completes.
 - When running the API on the host with `dotnet run`, the connection string must use `127.0.0.1,1433`, not `localhost,1433`. On Windows `localhost` resolves to IPv6 `::1` first, the container port is bound to IPv4 `127.0.0.1` only, and SqlClient timed out instead of falling back (observed 2026-11-16).
@@ -572,6 +574,19 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 
 ---
 
+## Decision 16: Shared Claude Code project settings
+
+**Status:** Decided (2026-11-18, plan 008). Resolves open item 21.
+
+- `.claude/settings.json` is committed and contains no secrets.
+- **Allowed without prompting:** build, test, lint and `npm ci`; `docker info` and `docker compose ps`, needed for the Docker check before every test run; `git status`, `git diff` and `git log`.
+- **Denied:** `git push`, because the developer pushes personally and this makes the rule technical, not only written; and reading `.env`, which holds the local SA password and is never needed.
+- **Asked for each time:** `docker compose up`/`down` (it changes local state, and `-v` deletes the database) and `git commit`.
+- `.claude/settings.local.json` stays personal and ignored.
+- No hooks, agents or custom commands; none is needed for this project.
+
+---
+
 ## Working assumptions
 
 | # | Assumption | Notes |
@@ -587,7 +602,7 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 
 ## Open items
 
-All open items are resolved as of 2026-11-17 (step 7). New questions are added here as they come up.
+All open items are resolved (1 to 20 by 2026-11-17, 21 to 24 on 2026-11-18). New questions are added here as they come up.
 
 1. ~~**Time API provider.**~~ Resolved on 2026-11-16: TimeAPI.io v1. See Decision 3.
 2. ~~**Frontend token storage.**~~ Resolved on 2026-11-17: `sessionStorage`, with an in-memory fallback. See Decision 13.
@@ -609,6 +624,10 @@ All open items are resolved as of 2026-11-17 (step 7). New questions are added h
 18. ~~**Client-side timeout on punch requests.**~~ Resolved on 2026-11-17: none. See Decision 14.
 19. ~~**Outcome of a punch without a clear answer.**~~ Resolved on 2026-11-17: after a network failure, a `500`, or a `502`, `503` or `504` without a `code`, the punch "may not have been recorded" and the status is refreshed once with a `GET`, never repeating the punch. Only the two `503` codes say "Nothing was recorded". For reads, `502`, `503` and `504` without a `code` mean "server unreachable". See Decision 14.
 20. ~~**Minimum Node version.**~~ Resolved on 2026-11-17: `^22.22.2 || ^24.15.0 || >=26`, the strictest range in the lockfile (`jsdom` 31.0.1 and `w3c-xmlserializer` 6.0.0, tests only), declared in `package.json` `engines` and the README. The developer updated Node on the development machine from 22.15.1 to 22.23.5. See Decision 14 and the verification table.
+21. ~~**The `.claude` folder.**~~ Resolved on 2026-11-18: a shared, secret-free `.claude/settings.json` (allow build, test, lint, `npm ci` and read-only Docker and git commands; deny `git push` and reading `.env`; no hooks, no custom commands). See Decision 16.
+22. ~~**Simulating a time API failure in Compose.**~~ Resolved on 2026-11-18: Compose passes `TimeApi__BaseUrl` from an optional `TIME_API_BASE_URL` variable, as a testing and demo hook only. See Decision 6.
+23. ~~**Realistic shifts for the screenshots.**~~ Resolved on 2026-11-18: the screenshots show a short demo session made through the app only, and the README says so.
+24. ~~**Throwaway passwords in test code.**~~ Resolved on 2026-11-18: not credentials, under conditions now written into `CLAUDE.md` rule 2. See Decision 1.
 
 ## Out of scope for the MVP
 
@@ -816,3 +835,4 @@ No commit contains a mutated state.
 | 2026-11-17 | Step 7 implemented: endpoint DST tests, paging and header edge tests, username whitespace pinned, HTML injection ban, Node `engines`, empty `Controllers` folder removed. Decision 10 (`431` exception), Decision 12 (paging bounds; failure cases documented by code reading, not tested), Decision 13 (lint-enforced mitigations), Decision 14 (Node). Verification table and red-green evidence added. End-of-step consistency scan: header status, the step 5 test count row, the step 6 rows now name their Node version. |
 | 2026-11-17 | Plan 006b implemented (UI polish): readable Zurich date and time parts, status card, login form, history layout, CSS variables and dark mode. Zurich display red-green rerun for the new format. Verification rows for the tests, the browser check (16 screens) and contrast; step 6 rows marked as step 6. Screenshots in `docs/images/`. |
 | 2026-11-17 | Flaky frontend run investigated: 30 repeated runs found an app bug (a "session ended" message after a deliberate logout) and a test race; both fixed, then 30 of 30 runs passed. Backend: 5 of 5 runs passed. Verification table updated. |
+| 2026-11-18 | Plan 008 approved. Resolved open items 21 (Decision 16, `.claude` settings), 22 (Decision 6, time API URL hook), 23 (screenshots from a demo session) and 24 (test-only throwaway values; `CLAUDE.md` rule 2 amended, Decision 1). |
