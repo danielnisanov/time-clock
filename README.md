@@ -12,7 +12,7 @@ An attendance system: employees clock in and out of shifts. Every recorded times
 ## Prerequisites
 
 - Docker Desktop (Linux containers) with Docker Compose
-- Node.js 22 and npm
+- Node.js 22.22.2 or later on the 22 line, or 24.15 or later, with npm (declared in `src/Frontend/package.json` `engines`; the test dependency `jsdom` needs it). Older versions print `EBADENGINE` warnings during `npm ci`.
 - .NET 10 SDK 10.0.404 or later. Only needed to build or run the backend outside Docker.
 
 ## Run locally (reviewers)
