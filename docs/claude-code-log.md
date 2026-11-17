@@ -59,6 +59,19 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
   - The first smoke run passed but printed no value (`SendDiagnosticMessage` needs diagnostics enabled). Switched to the test output helper and reran to capture the instant as evidence.
 - **Outcome:** 75 tests pass, plus 1 explicit live smoke test (passed when run explicitly). The build fails on any banned clock API (shown by mutation). No endpoints use the provider yet (step 5).
 
+### 2026-11-16 to 2026-11-17: Authentication and shift endpoints (plan 001 step 5, plan 005)
+
+- **Task:** Plan, then implement JWT authentication, login, and the four shift endpoints with ProblemDetails error codes, concurrency safety and the plausibility check, with tests and red-green evidence for five guards.
+- **What Claude Code did:** Wrote plan 005 and raised six open items (10 to 15). Implemented the plan in eight commits. Ran red-green checks for the fallback policy, the clock-out conditional update, the clock-in conflict mapping, the plausibility check and the time-before-write order. Ran the full suite (134 passed, 1 explicit smoke test not run) and a manual end-to-end check in Docker Compose against the real time API.
+- **What the developer decided:** Answers to open items 10 to 15 (random in-memory key in Development; OpenAPI stays protected; no running timer and no browser clock, only the Zurich clock-in time, with the alternatives recorded; `503 TIME_NOT_PLAUSIBLE` without a pre-check; per-request employee check; `200` for clock-in). Also required timing equalization to be documented as approximate.
+- **Who caught what:**
+  - **Caught by Claude Code (developer's assumption):** the step 5 request said the Development signing key would use "the dev-only mechanism already allowed by `CLAUDE.md` rule 2". Rule 2 has no such mechanism; its two exceptions are the SA password and the demo passwords, and it forbids other credentials. Claude Code raised this as open item 10 before implementation. The developer confirmed and chose a random in-memory key, which needs no rule 2 change.
+  - **Caught by Claude Code during implementation (its own plan):** plan 005 said failed logins would log the username. While implementing, Claude Code changed this so the submitted username is not logged, because a password typed into the username field would reach the logs. A test covers the case; Decision 11 records the change.
+  - **Caught by Claude Code during implementation:** with the fallback policy, unknown routes without a token return `401` instead of `404`. It was reported to the developer and documented as intended behavior.
+  - **Not caught by a separate review:** no separate review was run for this step.
+- **Interruption:** Docker Desktop was not running at the start of commit 2 (`docker info` failed with "pipe not found"). Work stopped, no output was kept as evidence, and it resumed after the developer started Docker.
+- **Outcome:** 134 tests pass. All five guards are shown red without their protection and green with it. The API works end to end in Docker Compose. The frontend is not started (step 6; open item 2, token storage, is still open).
+
 ## Template for future entries
 
 ```

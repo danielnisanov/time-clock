@@ -418,7 +418,7 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 | 503 | `TIME_SERVICE_UNAVAILABLE` | Time API failed after retries, or its response was invalid |
 | 503 | `TIME_NOT_PLAUSIBLE` | The authoritative time is earlier than the employee's latest recorded punch (Decision 12) |
 
-`403` is not used, because there are no roles. Framework-generated errors (status code pages, model validation, unhandled exceptions) receive the code for their status from one central customization. `GET /health` is an infrastructure endpoint and keeps the standard health-check text body (`Healthy` or `Unhealthy`).
+`403` is not used, because there are no roles. Because of the fallback policy, an unknown route without a token gives `401`, not `404`; routes cannot be probed anonymously. Framework-generated errors (status code pages, model validation, unhandled exceptions) receive the code for their status from one central customization. `GET /health` is an infrastructure endpoint and keeps the standard health-check text body (`Healthy` or `Unhealthy`).
 
 ---
 
@@ -435,7 +435,7 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 - **Deleted employee:** `OnTokenValidated` checks that the `sub` employee exists (one primary-key lookup per authenticated request). If not, the request gets `401` (open item 14, Decision 1).
 - **Login:** `PasswordHasher<Employee>` verifies the password. An unknown user and a wrong password return the same `401 INVALID_CREDENTIALS` body.
 - **Timing equalization is approximate, not exact:** for an unknown user the password is checked against a dummy hash created at startup, so both paths pay the PBKDF2 cost. The database lookup and other small differences remain, and timing is not measured by tests.
-- **Logging:** the username and the outcome only. Never passwords, tokens or the `Authorization` header.
+- **Logging:** the outcome only, plus the employee id on success. Never passwords, tokens or the `Authorization` header, and not the submitted username on failure, because a password typed into the username field would otherwise reach the logs (changed during implementation; plan 005 said "username and outcome").
 
 ### Clock use (CLAUDE.md rule 1)
 
@@ -542,7 +542,9 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 - Punching is unavailable while the external time API is unavailable (by design).
 - Single time provider: an outage or breaking change at TimeAPI.io stops all punches. TimeAPI.io publishes no rate limits or SLA that could be found.
 - Recorded time reflects the moment the API answered, not the DB commit moment.
-- JWTs cannot be revoked before expiry.
+- JWTs cannot be revoked before expiry (12-hour lifetime).
+- In Development (and therefore in the Docker Compose setup) the signing key is random per API start, so all tokens become invalid when the API restarts and users must log in again.
+- Login timing equalization is approximate, not exact (Decision 11).
 - No employee deactivation: removing an employee's access requires a database change, and a token that was already issued stays valid until it expires.
 - No rate limiting or lockout on login.
 - No way to correct a forgotten Clock Out.
@@ -552,7 +554,7 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 
 | Item | Status |
 |---|---|
-| Unique filtered index prevents two open shifts | **Verified 2026-11-16 by automated test**, red then green (outputs below): `Second_active_shift_for_same_employee_is_rejected_by_database` failed against a migration without `IX_Shifts_EmployeeId_Active` and passed with it (SQL Server error 2601). `Active_shifts_for_different_employees_are_allowed` and `New_active_shift_is_allowed_after_previous_one_is_closed` pass (index is per employee and filtered). Concurrent requests are not tested yet (step 5). |
+| Unique filtered index prevents two open shifts | **Verified 2026-11-16 by automated test**, red then green (outputs below): `Second_active_shift_for_same_employee_is_rejected_by_database` failed against a migration without `IX_Shifts_EmployeeId_Active` and passed with it (SQL Server error 2601). `Active_shifts_for_different_employees_are_allowed` and `New_active_shift_is_allowed_after_previous_one_is_closed` pass (index is per employee and filtered). Concurrent requests: see the clock-in concurrency row (2026-11-17). |
 | Check constraint on Clock Out >= Clock In | **Verified 2026-11-16 by automated test** `Clock_out_before_clock_in_is_rejected_by_database` (SQL Server error 547, constraint `CK_Shifts_ClockOutUtc_NotBeforeClockInUtc`). |
 | Time columns `datetime2(3)` with no database default | **Verified 2026-11-16**: model test `Time_columns_are_datetime2_3_without_database_default` passes, and fails when `HasDefaultValueSql("GETUTCDATE()")` is added temporarily (mutation check, reverted). The generated SQL script contains no `GETDATE`, `GETUTCDATE`, `SYSDATETIME`, `SYSUTCDATETIME`, `CURRENT_TIMESTAMP` or `DEFAULT`. |
 | Migrations applied at startup in Development only | **Verified manually 2026-11-16**: Compose from an empty volume (`docker compose down -v`, `up -d --build`, API environment `Development`) applied `InitialCreate` and `/health` returned `200`. The same image in `Production` against a new database name applied nothing (database not created, `/health` `503`). |
@@ -563,12 +565,22 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 | Response validation, including offset against Zurich rules | **Verified 2026-11-16 by automated tests** (`TimeApiResponseParserTests`): accepted and rejected offsets just before and after 2026-03-29 01:00 UTC and 2026-10-25 01:00 UTC (rejections come from check 6, because `utc_offset_seconds` matches the stated offset); both passes of the ambiguous hour `02:30` accepted as different instants; floor (`.853685` gives `.853`, `.999999` gives `.999`); no fraction digits and 7 fraction digits accepted; missing, null and mistyped fields, malformed JSON, non-object JSON, no offset, unparseable values, other zone (including `Europe/Berlin` with the same offset) and offset mismatches rejected. |
 | Mocked HTTP tests for timeout, HTTP errors, invalid JSON, retry exhaustion | **Verified 2026-11-16**: see the two rows above. The stub is the primary handler and the test base URL is `https://timeapi.invalid/`; the time tests need no Docker. |
 | Live call to TimeAPI.io through the production registration | **Verified 2026-11-16** by the explicit smoke test (`dotnet test --solution TimeClock.sln --filter-class "TimeClock.Api.Tests.Time.TimeApiLiveSmokeTests" --explicit only --output detailed`): passed in 591 ms and returned `2026-11-16T17:26:16.064Z` (UTC, floored). A `curl` to the same endpoint a moment later showed the HTTP header `Date: Mon, 16 Nov 2026 17:26:17 GMT`. Not part of the normal test run. |
-| Fail-closed behavior on API failure | **Partly verified 2026-11-16**: every failure raises `TimeServiceUnavailableException` (no fallback value), and the handler maps it to `503` ProblemDetails with `code` `TIME_SERVICE_UNAVAILABLE` and no internal details (`TimeServiceUnavailableExceptionHandlerTests`). "Nothing is written" is verified in step 5 with the clock-in/out endpoints. |
+| Fail-closed behavior on API failure | **Verified 2026-11-17 by automated tests.** Every failure raises `TimeServiceUnavailableException` (no fallback value), mapped to `503` ProblemDetails with `TIME_SERVICE_UNAVAILABLE` and no internal details (`TimeServiceUnavailableExceptionHandlerTests`, 2026-11-16). Through the endpoints: `ClockInTests.Time_service_failure_is_503_and_writes_nothing` (no row written; red then green, outputs below: red when a row is written before the time call) and `ClockOutTests.Time_service_failure_is_503_and_leaves_the_shift_open` (shift still open, unchanged). |
 | Local-clock ban enforced at build time (Decision 9) | **Verified 2026-11-16 by mutation**: adding `var mutationCheck = DateTime.UtcNow;` to `TimeApiIoTimeProvider.cs` failed the build with `error RS0030: The symbol 'DateTime.UtcNow' is banned in this project`; reverted, the build succeeded and `git diff` was empty. An unmarked `#pragma warning disable RS0030` let the build pass but failed the guard test `Every_suppression_is_a_marked_allowed_exception`; a correctly marked suppression (`jwt-lifetime`) passed it. Both reverted. |
 | Time API settings validated at startup | **Verified manually 2026-11-16**: the API image with `TimeApi__MaxAttempts=0` and an `http://` base URL stopped at startup with `OptionsValidationException` listing both errors. |
-| JWT authentication and identity from claims | Not implemented |
-| DST-correct duration calculation | Not implemented |
-| Automated tests | 75 tests pass, 1 explicit smoke test not run by default (`dotnet test --solution TimeClock.sln`, 2026-11-16). They cover database constraints, the time provider, the 503 mapping and the enforcement guard. No tests yet for sequence rules through the API, concurrency, or DST display. |
+| JWT authentication and identity from claims | **Verified 2026-11-17 by automated tests** (`AuthenticationTests`): no token, expired, tampered payload, wrong key, unsigned (`alg: none`), wrong issuer, wrong audience and garbage tokens all give `401 UNAUTHENTICATED` without error details in `WWW-Authenticate`; a hand-made token with valid claims is accepted (control); a token of a deleted employee gives `401`. Identity: employee ids and timestamps in the body or query string are ignored, and one employee can neither see nor close another employee's shift (`ShiftReadTests`, `ClockInTests`, `ClockOutTests`). |
+| Authenticated by default (fallback policy) | **Verified 2026-11-17**, red then green (outputs below): a test-only endpoint without any attribute returned `200` without a token when the fallback policy was removed, and `401` with it. `Only_allowlisted_endpoints_are_anonymous` checks that exactly `/api/auth/login` and `/health` are anonymous. Manually in Compose: `/openapi/v1.json` gives `401` without a token and `200` with one. |
+| Login without user enumeration | **Verified 2026-11-17 by automated tests** (`LoginTests`): wrong password and unknown user give identical `401 INVALID_CREDENTIALS` bodies (apart from `traceId`); case-insensitive username; invalid bodies `400`, non-JSON `415`. Timing equalization is approximate and **not** measured. |
+| No passwords or tokens in logs | **Verified 2026-11-17**: `Passwords_and_tokens_never_reach_the_logs` captures all log output during a login, an authenticated request, a tampered-token request, and a login with the password typed into the username field. Manually: the Compose API log contained neither the demo password nor the token after the end-to-end check. |
+| Signing key handling | **Verified 2026-11-17 by automated tests** (`SigningKeyTests`): outside Development, a missing, 16-byte or non-base64 key stops startup with `OptionsValidationException`; Development without a key starts, logs the random-key warning, and its tokens work. |
+| Clock-in concurrency | **Verified 2026-11-17**, red then green (outputs below): 10 concurrent clock-ins released together by the fake time source give exactly one `200`, nine `409 SHIFT_ALREADY_ACTIVE`, and one row. Without the 2601/2627 mapping the losers got `500`. |
+| Clock-out concurrency (single conditional update) | **Verified 2026-11-17**, red then green (outputs below): 10 concurrent clock-outs give exactly one `200` and nine `409 NO_ACTIVE_SHIFT`, with the history row untouched. Without `ClockOutUtc IS NULL` in the update, all 10 succeeded. |
+| Plausibility check | **Verified 2026-11-17**, red then green for clock-in (outputs below): a clock-in 1 ms before the latest clock-out gives `503 TIME_NOT_PLAUSIBLE` with nothing written; without the check it was recorded (`200`). Clock-out before the clock-in gives `503 TIME_NOT_PLAUSIBLE` with the shift still open. Equal times are allowed (both directions). |
+| Sequence rules through the API | **Verified 2026-11-17 by automated tests**: clock in then out (duration correct, row closed, `current` inactive); second clock-in `409 SHIFT_ALREADY_ACTIVE`; clock-out without an active shift `409 NO_ACTIVE_SHIFT`; a new shift after a closed one is allowed. |
+| DST-correct duration calculation | **Verified 2026-11-17 by automated tests** (`ShiftReadTests.Zurich_display_and_duration_are_derived_from_utc`): fall back (`02:30+02:00` to `02:30+01:00`, 3600 s), spring forward (`01:30+01:00` to `03:30+02:00`, 3600 s), and midnight crossings in winter and summer. |
+| Error responses | **Verified 2026-11-17 by automated tests** (`ErrorResponseTests`, `LoginTests`): `500 INTERNAL_ERROR` without exception details, `404 NOT_FOUND`, `405 METHOD_NOT_ALLOWED`, `400 VALIDATION_FAILED`, `415 UNSUPPORTED_MEDIA_TYPE`; an unknown route without a token gives `401`. |
+| End-to-end in Docker Compose with the real time API | **Verified manually 2026-11-17** with `curl` (demo account `anna.keller`): wrong password `401 INVALID_CREDENTIALS`; login `200`; `current` empty; clock-in `200` at `2026-11-17T10:05:13.450Z` (`11:05:13.450+01:00`); second clock-in `409`; clock-out `200` (duration 1 s); second clock-out `409`; history returned the shift. |
+| Automated tests | **2026-11-17:** 134 passed, 1 explicit smoke test not run by default (`dotnet test --solution TimeClock.sln`, 135 total, 19 s). They cover database constraints, the time provider, error responses, authentication, login, and all shift endpoints, including concurrency. |
 | Backend builds (`dotnet build`, 0 warnings) | Verified manually 2026-11-16 |
 | API fails at startup without a connection string | Verified manually 2026-11-16 (`dotnet run`, unhandled `InvalidOperationException` with a clear message) |
 | API container fails at startup without `Europe/Zurich` data | Verified manually 2026-11-16: image run with an empty `tmpfs` over `/usr/share/zoneinfo` exited after about 2 s with "Time zone 'Europe/Zurich' is not available on this host" (exit code 139). The same image without the override started normally. |
@@ -608,6 +620,20 @@ Test run summary: Passed!
 
 The red state existed only in the working tree; no commit contains the migration without the index.
 
+### Evidence: red-green runs for the step 5 guards (2026-11-17)
+
+Each guard was removed temporarily, the guarding test was run (red), the file was restored (verified byte-identical to the original), and the test was run again (green). `docker info` was checked before every run. Command: `dotnet test --solution TimeClock.sln --no-build --filter-method "*.<Test>"`.
+
+| # | Guard removed | Test | Red output | Green |
+|---|---|---|---|---|
+| 1 | Fallback authorization policy | `Unmarked_endpoint_requires_authentication` | `Expected 401, got 200: {"reached":true}` | `succeeded: 1` |
+| 2 | `ClockOutUtc IS NULL` in the clock-out update | `Concurrent_clock_outs_close_the_shift_exactly_once` | `Assert.Equal() Failure: Values differ` / `Expected: 1` / `Actual: 10` | `succeeded: 1` |
+| 3 | Mapping of SQL errors 2601/2627 to `409` | `Concurrent_clock_ins_create_exactly_one_shift` | `Expected 409, got 500: {… "title":"Internal error","status":500, … "code":"INTERNAL_ERROR"}` | `succeeded: 1` |
+| 4 | Plausibility check on clock-in | `Clock_in_earlier_than_the_latest_clock_out_is_503_time_not_plausible` | `Expected 503, got 200: {"id":2,"clockInUtc":"2026-06-04T14:59:59.999Z", …}` | `succeeded: 1` |
+| 5 | Time before write (a row inserted before the time call) | `Time_service_failure_is_503_and_writes_nothing` | `Assert.Empty() Failure: Collection was not empty` | `succeeded: 1` |
+
+No commit contains a mutated state.
+
 ## Change log
 
 | Date | Change |
@@ -624,3 +650,4 @@ The red state existed only in the working tree; no commit contains the migration
 | 2026-11-16 | Plan 004 approved. Decision 3: resilience library, and the distinction between duration measurement and recorded timestamps. A3: total budget of 10 s. Decision 9 (enforcement, option C) and Decision 10 (ProblemDetails with `code`). |
 | 2026-11-16 | Step 4 implemented: time provider, validation, resilience pipeline, 503 mapping, analyzer enforcement. Verification table updated, including the live smoke test and the mutation evidence. |
 | 2026-11-17 | Plan 005 approved. Decision 10 error code set; Decision 11 (JWT details, approximate timing equalization, clock-use notes); Decision 12 (shift endpoints, plausibility, active-shift duration alternatives); future improvement for on-demand elapsed time. Resolved open items 3, 5 and 10 to 15. No code written. |
+| 2026-11-17 | Step 5 implemented. Decision 11: failed logins do not log the submitted username. Decision 10: unknown routes without a token give `401`. Known limitations extended. Verification table and red-green evidence for five guards added. |

@@ -5,6 +5,14 @@
 **Covers:** Plan 001 step 5.
 **Related:** `CLAUDE.md` rules 1 to 6; `DECISIONS.md` Decisions 1 to 3 and 8 to 10, open items 2, 3 and 5; plans 003 and 004
 
+**Outcome (2026-11-17):** Implemented in the commit sequence of section 10 and verified (see the `DECISIONS.md` verification table and the red-green evidence for all five guards). Deviations from this plan:
+
+- A failed login logs neither the password nor the submitted username, because a password typed into the username field would otherwise reach the logs. The plan said "username and outcome"; Decision 11 was updated.
+- `401` responses from the JwtBearer challenge become ProblemDetails through status code pages, so no custom `OnChallenge` handler was needed.
+- Because of the fallback policy, an unknown route without a token gives `401`, not `404` (documented in Decision 10). The `404` and `405` tests send a token.
+- Tests generate a random JWT signing key per factory, so no key exists in test code either.
+- Red-green 5 used the mutation "insert a row before the time call" (the realistic regression), rather than moving the existing insert.
+
 ## 1. Goal
 
 Employees log in and clock in and out through the API. Identity comes only from a validated JWT. Every recorded time comes from `IAuthoritativeTimeProvider`. The database invariants hold under concurrency. Every error is ProblemDetails with a stable `code`.
