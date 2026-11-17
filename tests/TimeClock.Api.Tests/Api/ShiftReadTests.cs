@@ -69,6 +69,9 @@ public sealed class ShiftReadTests(SqlServerFixture database) : IDisposable
     [InlineData("2026-03-29T00:30:00Z", "2026-03-29T01:30:00Z", "2026-03-29T01:30:00.000+01:00", "2026-03-29T03:30:00.000+02:00", 3600)]
     // Crossing midnight (winter): 23:30 to 07:15 local, 7 h 45 min.
     [InlineData("2026-01-15T22:30:00Z", "2026-01-16T06:15:00Z", "2026-01-15T23:30:00.000+01:00", "2026-01-16T07:15:00.000+01:00", 27900)]
+    // Crossing midnight and the fall-back transition in one shift: 22:00+02:00 to 07:00+01:00 is
+    // 9 h on the wall clock but 10 h in UTC.
+    [InlineData("2026-10-24T20:00:00Z", "2026-10-25T06:00:00Z", "2026-10-24T22:00:00.000+02:00", "2026-10-25T07:00:00.000+01:00", 36000)]
     // Crossing midnight (summer).
     [InlineData("2026-07-15T21:00:00Z", "2026-07-16T05:00:00.250Z", "2026-07-15T23:00:00.000+02:00", "2026-07-16T07:00:00.250+02:00", 28800)]
     public async Task Zurich_display_and_duration_are_derived_from_utc(
