@@ -128,6 +128,34 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
   - **Not caught by a separate review:** no separate review was run for this step.
 - **Outcome:** 152 backend tests (151 passed, 1 explicit) and 120 frontend tests pass. All open items are resolved. Step 8 (final README and run-through) remains.
 
+### 2026-11-17: UI polish (plan 006b)
+
+- **Task:** Make the frontend clear and professional: status card, readable times, login form, history layout, dark mode, responsiveness and accessibility. No change to decided behavior.
+- **What Claude Code did:** Wrote plan 006b with a before/after table. Implemented it in six code commits:
+  - Readable Zurich parts from the API string, with month names from a lookup table and no `Date` or `Intl`.
+  - The CSS variables and dark mode.
+  - The status card.
+  - The login form.
+  - The history layout.
+
+  Reran the Zurich display red-green for the new format in three time zones. Checked 16 screens in headless Chrome at two widths and in two color schemes. Calculated the contrast ratios. Saved screenshots in `docs/images/`.
+- **What the developer decided:**
+  - Approved the plan, including the three points Claude Code raised:
+    - Skip the daily grouping, because a day split across pages would give a wrong total.
+    - Keep the decided error wording.
+    - Use the new duration and minutes-only formats.
+  - Added two requirements: update the recorded display decision (Decision 14, open item 17) and look for the old format in all documents; and rerun the Zurich display red-green for the new format.
+- **Who caught what:**
+  - **Raised by Claude Code in the plan:** grouping a paged history by day in the browser would show wrong daily totals. The developer accepted it, and it is now a future improvement for server-side totals.
+  - **Raised by the developer:**
+    - The display format was a recorded decision, and the old format appeared in several documents.
+    - The step 6 red-green only proved the old format.
+  - **A mistake by Claude Code, caught by itself:** commit `d90f3f6` was made after a full test run that showed `1 failed | 143 passed`. The command checked only that a summary line was printed, not that it said "passed", and the failing test name was not captured. 11 further full runs passed, so the failure was not reproduced and its cause is unknown (possibly a timing-sensitive test). From then on, a check script stopped on any failure before a commit.
+  - **Found by Claude Code during the browser check:** headless Chrome throttles background tabs. The scripted check was fixed with `Page.bringToFront`. The interrupted run had left a demo account clocked in, and it was clocked out through the API.
+  - **Not caught by a separate review:** no separate review was run.
+- **Limits of the evidence:** the browser check was scripted, not done by a person, and the pending state was produced by holding the real request in the browser.
+- **Outcome:** 149 frontend tests pass, lint and build pass, and the UI is checked at 1280 px and 360 px in light and dark mode.
+
 ## Template for future entries
 
 ```

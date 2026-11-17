@@ -6,6 +6,14 @@
 - Rerun the Zurich display red-green with the new format in `Asia/Jerusalem`, `America/New_York` and `UTC`.
 - Optionally keep the full-precision value in a `title` attribute.
 **Covers:** A follow-up to plan 006 (step 6). Time-box about two hours.
+
+**Outcome (2026-11-17):** Implemented in the commit sequence of section 9. 149 frontend tests pass, lint and build pass (Node 22.23.5), the Zurich display red-green was rerun for the new format, and 16 screens were checked in headless Chrome. Deviations:
+- The password toggle uses a changing `aria-label` ("Show password" / "Hide password") instead of `aria-pressed`. With a label that changes, `aria-pressed` would announce the state twice.
+- "Enter submits" is covered in jsdom by a form-submit test (jsdom does not perform implicit submission on Enter). The browser check confirmed Enter in Chrome.
+- The pending screenshot was made by holding the real clock-in request in the browser with the DevTools `Fetch` domain.
+- In some screenshots the primary button shows its hover color, because the scripted mouse stayed over it.
+- Headless Chrome throttled the background tab and delayed one run by about two minutes. That run was abandoned midway and left `marco.rossi` clocked in. It was clocked out through the API, and the script was fixed with `Page.bringToFront`.
+- The demo account `marco.rossi` now has short test shifts (0 to 9 s and about 2 min) from the scripted checks.
 **Related:** `CLAUDE.md` rules 1, 2 and 5; `DECISIONS.md` Decisions 2, 9, 12, 13 and 14.
 
 ## 1. Goal

@@ -40,6 +40,21 @@ What to expect:
 
 Stop everything with `docker compose down`. Add `-v` to also delete the database volume.
 
+## Screenshots
+
+Taken on 2026-11-17 in Chrome against the local setup, at 1280 px (light) and 360 px (dark). The short shifts in the history were created by the scripted check that took the screenshots.
+
+| State | Desktop, light | Phone, dark |
+|---|---|---|
+| Login | [login](docs/images/login-desktop-light.png) | [login](docs/images/login-phone-dark.png) |
+| Not clocked in, no shifts yet | [empty](docs/images/empty-desktop-light.png) | [empty](docs/images/empty-phone-dark.png) |
+| Waiting for the time service | [pending](docs/images/pending-desktop-light.png) | [pending](docs/images/pending-phone-dark.png) |
+| Clocked in | [clocked in](docs/images/clocked-in-desktop-light.png) | [clocked in](docs/images/clocked-in-phone-dark.png) |
+| Error (already clocked in, from a second tab) | [error](docs/images/error-desktop-light.png) | [error](docs/images/error-phone-dark.png) |
+| Clocked out, with history | [clocked out](docs/images/clocked-out-desktop-light.png) | [clocked out](docs/images/clocked-out-phone-dark.png) |
+
+![Clocked in, desktop, light](docs/images/clocked-in-desktop-light.png)
+
 ## Demo accounts
 
 **Demo only.** These accounts are created only in the local `Development` setup and must never exist in any other environment.
