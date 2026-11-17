@@ -26,6 +26,10 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__TimeClock: "Server=db,1433;Database=TimeClock;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+      # Testing and demo hook only, not a production setting (DECISIONS.md Decision 6): set
+      # TIME_API_BASE_URL (for example https://timeapi.invalid/) to simulate a time API failure.
+      # The default is the real provider; startup validation still requires https.
+      TimeApi__BaseUrl: ${TIME_API_BASE_URL:-https://timeapi.io/}
     ports:
       - "127.0.0.1:5080:8080"
     depends_on:
