@@ -28,6 +28,7 @@ public static class AuthServiceCollectionExtensions
 
         services.AddSingleton<JwtSigningKey>();
         services.AddSingleton<TokenService>();
+        services.AddSingleton<PasswordVerifier>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)

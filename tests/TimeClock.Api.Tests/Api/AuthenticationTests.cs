@@ -128,7 +128,7 @@ public sealed class AuthenticationTests(SqlServerFixture database) : IDisposable
             .Order()
             .ToList();
 
-        Assert.Equal(["/health"], anonymous);
+        Assert.Equal(["/api/auth/login", "/health"], anonymous);
     }
 
     public void Dispose() => _factory.Dispose();
