@@ -380,7 +380,7 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 ### Decision
 
 - **Backend (now):** `Microsoft.CodeAnalysis.BannedApiAnalyzers` in the API project. `BannedSymbols.txt` lists `DateTime.Now`, `DateTime.UtcNow`, `DateTime.Today`, `DateTimeOffset.Now`, `DateTimeOffset.UtcNow`, `TimeProvider.System`, `Stopwatch`, and `Environment.TickCount`/`TickCount64`. Rule `RS0030` is an error, so any use fails the build.
-- **Frontend (step 6):** an ESLint rule bans `Date.now()` and `new Date()` without arguments.
+- **Frontend (step 6, plan 006, open item 16):** ESLint bans the `Date` global entirely (`no-restricted-globals`), `window.Date`, `globalThis.Date` and `self.Date`, `performance.now`, `Temporal.Now`, and `Intl.DateTimeFormat` (`no-restricted-properties`). Banning only `Date.now()` and `new Date()` without arguments would miss `Date()` called as a function (it returns the current time as a string) and aliases such as `const D = Date`. The frontend needs none of these APIs (Decision 14). Test files may use `Intl.DateTimeFormat` to read the resolved time zone, which reads no clock. Computed property access, for example `globalThis['Da' + 'te']`, is not caught; review covers it.
 - **Database:** the existing model test guards against database defaults on time columns (plan 003).
 - **Allowed exceptions** (`CLAUDE.md` rule 1) are marked with a scoped suppression on one line plus a mandatory marker: `#pragma warning disable RS0030 // CLAUDE.md rule 1 exception: <category> - <reason>`, followed by `#pragma warning restore RS0030`. The allowed categories are `jwt-lifetime` and `logging-diagnostics`. A guard test fails if a suppression has no valid marker, or if `BannedSymbols.txt` no longer lists a required symbol.
 - The test project does not use the analyzer; tests are an allowed exception.
@@ -484,6 +484,62 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 
 ---
 
+## Decision 13: The frontend keeps the session in `sessionStorage`
+
+**Status:** Decided (2026-11-17, plan 006). Resolves open item 2.
+
+### Decision
+
+- The access token and the display name are stored under one `sessionStorage` key. `expiresAtUtc` is neither stored nor compared with anything; expiry is detected only by a `401` from the API.
+- Every storage read and write is wrapped in `try/catch`. If storage is unavailable, the session lives in memory only, so the app works until a reload.
+- Logout removes the key and the in-memory copy. It is client-side only: the token stays valid on the server until it expires (Decision 1, Known limitations).
+- A `401` on any authenticated call clears the session and shows the login screen with a short message. A `401` from login means wrong credentials, not an ended session.
+- The token is sent only in the `Authorization` header. It is never logged, never put in a URL and never rendered.
+
+### Alternatives Considered
+
+| Alternative | Pros | Cons |
+|---|---|---|
+| In memory only | Not readable after a reload; nothing persisted | Every reload logs the user out |
+| **`sessionStorage` (chosen)** | Survives a reload; cleared when the tab closes; per tab | Readable by any script on the page; a new tab needs a new login |
+| `localStorage` | Survives closing the browser | Readable by any script and persists longest |
+| `HttpOnly` cookie | Not readable by script | Needs CSRF protection and backend changes (Decision 1) |
+
+### Consequences
+
+- **Not immune to XSS.** A script injected into the page could read the token. Mitigations: React escapes all rendered text; no `dangerouslySetInnerHTML`, `innerHTML` or `eval`; no third-party scripts or CDNs (everything is bundled from `package-lock.json`); API values are rendered only as text. A Content-Security-Policy is not added, because the Vite dev server that reviewers use injects inline scripts (Future improvements).
+
+---
+
+## Decision 14: Frontend design
+
+**Status:** Decided (2026-11-17, plan 006). Resolves open items 16 to 19 and the frontend part of open item 8.
+
+### Decision
+
+- **No browser clock, anywhere.** The frontend never creates, reads or sends a time. Punch requests have no body, no query string and no employee id. Enforced by ESLint (Decision 9).
+- **Display is string formatting only.** The API's Zurich value (for example `2026-11-17T11:05:13.450+01:00`) is reshaped as text to `2026-11-17 11:05:13 (UTC+01:00)`, with the offset always shown so the fall-back hour stays unambiguous (open item 17). No `Date` or `Intl` object is used, so the browser's time zone is never consulted. A value that does not match the expected pattern is shown unchanged. Durations come only from `durationSeconds`. An active shift shows only "Clocked in since …", with no duration and no timer (Decision 12).
+- **Punches:** the button is disabled while a request is pending, with a "Contacting the time service…" message, and an in-flight guard stops a second request from a quick second click. There is no automatic retry and no client-side timeout (open item 18): aborting in the browser would not stop the server.
+- **Errors are handled by `status` and `code` only**, never by `title` or `detail`. Messages are defined in plan 006 section 6.2. For clock-in and clock-out the outcome is **unknown** after a network failure, after any `500`, and after a `502`, `503` or `504` without a `code`: the message says the punch may not have been recorded, and the status is refreshed once with a `GET`, never by repeating the punch (open item 19). Only `503 TIME_SERVICE_UNAVAILABLE` and `503 TIME_NOT_PLAUSIBLE` say "Nothing was recorded", because the server guarantees it. For read-only calls a `502`, `503` or `504` without a `code` means "server unreachable".
+- **Structure:** plain React state, no routing library, no state management library, no CSS framework. All HTTP goes through one API client module.
+- **Vite proxy target `http://127.0.0.1:5080`.** On the developer's machine `localhost` resolves to `::1` first, and `::1:5080` is refused when the Compose API publishes only on `127.0.0.1`. `localhost` worked only because Node 22 falls back to IPv4 (`autoSelectFamily`); with the fallback off the connection was refused (checked 2026-11-17, plan 006 section 8). `127.0.0.1` also works with `dotnet run`, which binds both loopback addresses.
+- **Reviewers run the frontend with `npm run dev`**, not in Compose (plan 006 section 9: a third container or nginx adds configuration without a real gain).
+- **Tests (frontend part of open item 8):** Vitest with jsdom and React Testing Library, `fetch` replaced by a recording stub. Scope: login and session storage (including unavailable storage), `401` handling, every error message, pending state and double click, the exact punch request, Zurich display in other time zones, the active-shift display, formatting and paging.
+
+### Alternatives Considered
+
+| Alternative | Pros | Cons |
+|---|---|---|
+| `new Date(utc)` with `Intl.DateTimeFormat` and `timeZone: 'Europe/Zurich'` | Flexible formatting | Uses the browser's time zone database, which can differ from the server's; repeats a conversion the server already did; needs `Date` |
+| Ban only `Date.now()` and `new Date()` without arguments | Matches the original wording | Misses `Date()` called as a function and aliases |
+| A client timeout on punches | The user is never left waiting | The server could still record a punch reported as failed |
+| Treat a network failure on a punch as "nothing was recorded" | Simpler message | Wrong when the response is lost after the commit |
+| A routing library | URLs per screen | Two views do not need it |
+| `@testing-library/user-event`, `@testing-library/jest-dom` | More realistic events, nicer matchers | Two more dependencies; `fireEvent` and plain assertions are enough |
+| Frontend in Docker Compose | One command | A third container or nginx configuration; file watching on Windows mounts |
+
+---
+
 ## Working assumptions
 
 | # | Assumption | Notes |
@@ -500,13 +556,13 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 ## Open items (not yet decided)
 
 1. ~~**Time API provider.**~~ Resolved on 2026-11-16: TimeAPI.io v1. See Decision 3.
-2. **Frontend token storage.** In memory only, session storage, or local storage. Trade-off between XSS exposure and convenience on refresh.
+2. ~~**Frontend token storage.**~~ Resolved on 2026-11-17: `sessionStorage`, with an in-memory fallback. See Decision 13.
 3. ~~**Token lifetime.**~~ Resolved on 2026-11-17: 12 hours, no refresh token. See Decision 11.
 4. ~~**Employee deactivation.**~~ Resolved on 2026-11-16: no deactivation in the MVP and no `IsActive` column, because there is no admin UI that could set it. See Known limitations and Out of scope.
 5. ~~**Error status codes**~~ Resolved on 2026-11-17: clock-out without an active shift returns `409 NO_ACTIVE_SHIFT`. See Decisions 10 and 12.
 6. **Sanity checks on API time.** Whether to compare the API time with the server's clock as a log-only anomaly signal. It must never influence the stored value, and doing so needs care to stay consistent with the time-source constraint.
 7. **Handling of very long open shifts.** Whether to display a warning after a threshold (for example 16 hours). No automatic closing is planned.
-8. **Testing scope.** Which scenarios get automated tests: DST transitions, sequence rules, concurrency, and time API failure modes are the priority. The time provider scenarios are decided (see Decision 3, Testing approach); the rest remains open.
+8. **Testing scope.** Which scenarios get automated tests: DST transitions, sequence rules, concurrency, and time API failure modes are the priority. The time provider scenarios are decided (see Decision 3, Testing approach), and the frontend scope is decided (Decision 14, 2026-11-17); the rest remains open.
 9. ~~**Database setup path.**~~ Resolved on 2026-11-16: automatic in Development only, explicit command elsewhere. See Decision 8.
 10. ~~**Development JWT signing key.**~~ Resolved on 2026-11-17: random in-memory key in Development only, with a warning; fail fast elsewhere; `CLAUDE.md` rule 2 unchanged. See Decision 11.
 11. ~~**OpenAPI document and the fallback policy.**~~ Resolved on 2026-11-17: it stays behind the default policy; only login and `/health` are anonymous. See Decision 11.
@@ -514,6 +570,10 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 13. ~~**Plausibility check response, and an optional pre-check.**~~ Resolved on 2026-11-17: `503 TIME_NOT_PLAUSIBLE`; no pre-check before the time call. See Decision 12.
 14. ~~**Token of a deleted employee.**~~ Resolved on 2026-11-17: existence check in `OnTokenValidated`, `401`. See Decision 11.
 15. ~~**Status code of a successful clock-in.**~~ Resolved on 2026-11-17: `200` with the shift. See Decision 12.
+16. ~~**Scope of the frontend ESLint clock ban.**~~ Resolved on 2026-11-17: the `Date` global entirely, plus `performance.now`, `Temporal.Now` and `Intl.DateTimeFormat`. See Decision 9.
+17. ~~**Display format of Zurich times.**~~ Resolved on 2026-11-17: `2026-11-17 11:05:13 (UTC+01:00)`, offset always shown. See Decision 14.
+18. ~~**Client-side timeout on punch requests.**~~ Resolved on 2026-11-17: none. See Decision 14.
+19. ~~**Outcome of a punch without a clear answer.**~~ Resolved on 2026-11-17: after a network failure, a `500`, or a `502`, `503` or `504` without a `code`, the punch "may not have been recorded" and the status is refreshed once with a `GET`, never repeating the punch. Only the two `503` codes say "Nothing was recorded". For reads, `502`, `503` and `504` without a `code` mean "server unreachable". See Decision 14.
 
 ## Out of scope for the MVP
 
@@ -537,6 +597,7 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 |---|---|
 | Secondary external time provider | Use a second external provider (Time.now is the best candidate from the spike) when the primary fails after its retries. This does not violate the time-source constraint because both sources are external. Deferred to keep the MVP simple; it adds a second response format, validation path and tests. |
 | On-demand "elapsed time in shift" | An action in the UI that asks the server for the elapsed time of the active shift; the server computes it from a fresh authoritative time. Rejected for now to keep the scope small (Decision 12 lists the alternatives). |
+| Content-Security-Policy for a production build | Limits what an XSS payload can load or run (Decision 13). Not added now because the Vite dev server that reviewers use injects inline scripts. |
 
 ## Known limitations (so far)
 
@@ -653,3 +714,4 @@ No commit contains a mutated state.
 | 2026-11-17 | Plan 005 approved. Decision 10 error code set; Decision 11 (JWT details, approximate timing equalization, clock-use notes); Decision 12 (shift endpoints, plausibility, active-shift duration alternatives); future improvement for on-demand elapsed time. Resolved open items 3, 5 and 10 to 15. No code written. |
 | 2026-11-17 | Step 5 implemented. Decision 11: failed logins do not log the submitted username. Decision 10: unknown routes without a token give `401`. Known limitations extended. Verification table and red-green evidence for five guards added. |
 | 2026-11-17 | Stale statements corrected (docs only): header status, Decision 1 signing key edge case, Decision 2 edge cases aligned with Decisions 10 to 12, Decision 3 edge cases with exact codes, Decision 4 folder list, Decision 6 `/health` and signing key notes, Decision 10 code introduction, A5, and the TimeAPI.io format verification row now points to its tests. No verification status changed. |
+| 2026-11-17 | Plan 006 approved. Decision 13 (session in `sessionStorage`), Decision 14 (frontend design), Decision 9 frontend rules, CSP future improvement. Resolved open items 2, 16 to 19 and the frontend part of 8. No code written. |
