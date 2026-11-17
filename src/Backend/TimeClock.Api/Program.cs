@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using TimeClock.Api.Auth;
 using TimeClock.Api.Data;
 using TimeClock.Api.Errors;
+using TimeClock.Api.Shifts;
 using TimeClock.Api.Time;
 
 // Fail fast: the Europe/Zurich rules are required to display shift times and to validate
@@ -27,6 +28,7 @@ builder.Services.AddDbContext<TimeClockDbContext>(options =>
 });
 builder.Services.AddAuthoritativeTime(builder.Configuration);
 builder.Services.AddJwtAuthentication(builder.Configuration);
+builder.Services.AddScoped<ShiftService>();
 builder.Services.AddProblemDetails(ApiProblemDetails.Configure);
 builder.Services.AddExceptionHandler<TimeServiceUnavailableExceptionHandler>();
 builder.Services.AddHealthChecks().AddDbContextCheck<TimeClockDbContext>();
