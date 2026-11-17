@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiClient, ApiResult } from '../api/client'
 import type { CurrentShift } from '../api/types'
-import { formatDuration, formatZurich } from '../display/format'
+import { formatDuration, formatZurich, zurichParts } from '../display/format'
 import { messages, punchFailure, readFailureMessage } from '../messages'
+import { AlertIcon, CheckIcon } from './icons'
 
 type Status =
   | { state: 'loading' }
@@ -97,41 +98,79 @@ export function StatusPanel({ api, onShiftsChanged, onPendingChange }: StatusPan
   }
 
   return (
-    <section className="card" aria-label="Current status">
-      <h2>Status</h2>
-      {status.state === 'loading' && <p>Loading your status…</p>}
+    <section className="card status-card" aria-label="Current status">
+      <h2 className="eyebrow">Your status</h2>
+      {status.state === 'loading' && (
+        <p className="muted loading-line">
+          <span className="spinner" aria-hidden="true" /> Loading your status…
+        </p>
+      )}
       {status.state === 'failed' && (
         <>
-          <p className="error" role="alert">
-            {messages.statusLoadFailed} {status.message}
+          <p className="alert error" role="alert">
+            <AlertIcon />
+            <span>
+              {messages.statusLoadFailed} {status.message}
+            </span>
           </p>
-          <button type="button" onClick={retryStatus}>
+          <button type="button" className="button retry" onClick={retryStatus}>
             Try again
           </button>
         </>
       )}
       {status.state === 'loaded' &&
         (status.current.active && status.current.shift !== null ? (
-          <>
-            <p>Clocked in since {formatZurich(status.current.shift.clockInZurich)}, Zurich time.</p>
-            <button type="button" disabled={pending} onClick={() => void punch('clockOut')}>
-              Clock out
-            </button>
-          </>
+          <ShiftState
+            active
+            clockInZurich={status.current.shift.clockInZurich}
+            action="Clock out"
+            pending={pending}
+            onPunch={() => void punch('clockOut')}
+          />
         ) : (
-          <>
-            <p>You are not clocked in.</p>
-            <button type="button" disabled={pending} onClick={() => void punch('clockIn')}>
-              Clock in
-            </button>
-          </>
+          <ShiftState active={false} action="Clock in" pending={pending} onPunch={() => void punch('clockIn')} />
         ))}
-      <p aria-live="polite">{pending ? 'Contacting the time service… This can take up to 10 seconds.' : ''}</p>
+      <p className="pending-line muted" aria-live="polite">
+        {pending ? 'Contacting the time service. This can take a few seconds.' : ''}
+      </p>
       {notice !== null && (
-        <p className={notice.kind} role={notice.kind === 'error' ? 'alert' : 'status'}>
-          {notice.text}
+        <p className={`alert ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
+          {notice.kind === 'error' ? <AlertIcon /> : <CheckIcon />}
+          <span>{notice.text}</span>
         </p>
       )}
     </section>
+  )
+}
+
+interface ShiftStateProps {
+  active: boolean
+  clockInZurich?: string
+  action: string
+  pending: boolean
+  onPunch: () => void
+}
+
+/** The large status line and the one primary action. No timer and no duration (Decision 12). */
+function ShiftState({ active, clockInZurich, action, pending, onPunch }: ShiftStateProps) {
+  const parts = clockInZurich === undefined ? null : zurichParts(clockInZurich)
+  return (
+    <div className={`shift-state ${active ? 'is-active' : 'is-inactive'}`}>
+      <div className="status-headline">
+        <span className="indicator" aria-hidden="true" />
+        <p>{active ? `Clocked in since ${parts?.time ?? clockInZurich}` : 'You are not clocked in.'}</p>
+      </div>
+      <p className="status-detail muted" title={parts === null ? undefined : `${parts.full}, Zurich time`}>
+        {active
+          ? parts === null
+            ? 'Zurich time'
+            : `${parts.date} · Zurich time (${parts.offset})`
+          : 'Times are recorded in Zurich time (Europe/Zurich) by the time service.'}
+      </p>
+      <button type="button" className="button primary large" disabled={pending} onClick={onPunch}>
+        {pending && <span className="spinner" aria-hidden="true" />}
+        {action}
+      </button>
+    </div>
   )
 }

@@ -49,12 +49,20 @@ function statusRegion() {
 const count = (requests: RecordedRequest[], method: string, url: string) =>
   requests.filter((r) => r.method === method && r.url === url).length
 
+/** The status card shows the Zurich clock-in time 11:05 of sampleShiftActive, its date and the offset. */
+async function expectClockedInSince1105() {
+  expect(await screen.findByText('Clocked in since 11:05')).toBeTruthy()
+  const detail = statusRegion().getByText('17 Nov 2026 · Zurich time (UTC+01:00)')
+  expect(detail.getAttribute('title')).toBe('17 Nov 2026 11:05:13 UTC+01:00, Zurich time')
+}
+
 describe('status', () => {
   it('shows "not clocked in" with only the Clock in button', async () => {
     server(notActive)
     signedIn()
 
     expect(await screen.findByText('You are not clocked in.')).toBeTruthy()
+    expect(statusRegion().getByText('Times are recorded in Zurich time (Europe/Zurich) by the time service.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Clock in' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Clock out' })).toBeNull()
   })
@@ -63,7 +71,7 @@ describe('status', () => {
     server(active)
     signedIn()
 
-    expect(await screen.findByText('Clocked in since 11:05 (17 Nov 2026, UTC+01:00), Zurich time.')).toBeTruthy()
+    await expectClockedInSince1105()
     expect(screen.getByRole('button', { name: 'Clock out' })).toBeTruthy()
     const text = screen.getByRole('region', { name: 'Current status' }).textContent ?? ''
     expect(text).not.toMatch(/\d+ h \d{2} min/)
@@ -78,7 +86,7 @@ describe('status', () => {
       server(active)
       signedIn()
 
-      expect(await screen.findByText('Clocked in since 11:05 (17 Nov 2026, UTC+01:00), Zurich time.')).toBeTruthy()
+      await expectClockedInSince1105()
     },
   )
 
@@ -126,7 +134,7 @@ describe('punch requests', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Clock in' }))
 
     expect((await statusRegion().findByRole('status')).textContent).toBe('Clocked in at 11:05 (17 Nov 2026, UTC+01:00).')
-    expect(screen.getByText('Clocked in since 11:05 (17 Nov 2026, UTC+01:00), Zurich time.')).toBeTruthy()
+    await expectClockedInSince1105()
     expect(screen.getByRole('button', { name: 'Clock out' })).toBeTruthy()
   })
 
@@ -151,7 +159,7 @@ describe('punch requests', () => {
 
     expect((screen.getByRole('button', { name: 'Clock in' }) as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByRole('button', { name: 'Log out' }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText('Contacting the time service… This can take up to 10 seconds.')).toBeTruthy()
+    expect(screen.getByText('Contacting the time service. This can take a few seconds.')).toBeTruthy()
 
     pending.release(json(200, sampleShiftActive))
     expect(await screen.findByRole('button', { name: 'Clock out' })).toBeTruthy()
