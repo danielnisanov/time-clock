@@ -3,7 +3,7 @@
 Living document. It records the decisions made for the Time Clock system, the reasoning behind them, the edge cases identified, and what was deliberately left out. It is updated as decisions are made or changed.
 
 **Last updated:** 2026-11-17
-**Implementation status:** Steps 0 to 5 of plan 001 are done: decisions, time provider spike, scaffold, data model, time provider, and the authentication and shift API. Steps 6 to 8 are pending: React UI, hardening, final README and run-through. The frontend is still a placeholder. Statements about the frontend describe intended behavior. Items move to "Verified" only after they are implemented and checked (tests run or manual verification performed); see Verification status.
+**Implementation status:** Steps 0 to 6 of plan 001 are done: decisions, time provider spike, scaffold, data model, time provider, the authentication and shift API, and the React UI. Steps 7 and 8 are pending: hardening, final README and run-through. Items move to "Verified" only after they are implemented and checked (tests run or manual verification performed); see Verification status.
 
 ## How to read this document
 
@@ -264,7 +264,7 @@ Controllers are the most familiar model for reviewers and give automatic validat
 ### Decision
 
 - The frontend is React with TypeScript, scaffolded with `create-vite` 9.3.4 (`react-ts` template, ESLint). Exact dependency versions are locked in `package-lock.json`.
-- In development, the Vite dev server proxies `/api` to the backend on `http://localhost:5080`, so the browser sees one origin and no CORS configuration is needed.
+- In development, the Vite dev server proxies `/api` to the backend on `http://127.0.0.1:5080` (changed from `localhost` in step 6, see Decision 14), so the browser sees one origin and no CORS configuration is needed.
 - The template demo content (logos, counter, links) was removed.
 
 ### Context and alternatives
@@ -391,7 +391,7 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 |---|---|---|
 | A. BannedApiAnalyzers only | Compile time, semantic (catches `using static` and aliases), visible in the IDE, no false positives | C# only; not SQL text, not the frontend. |
 | B. Test that scans source files | One mechanism for C#, SQL and TypeScript | Text-based: misses aliases and `using static`, false positives in comments, runs only with the tests. |
-| **C. A + ESLint + model test (chosen)** | Each layer guarded by its native tool | Three mechanisms to explain; the frontend part arrives in step 6. |
+| **C. A + ESLint + model test (chosen)** | Each layer guarded by its native tool | Three mechanisms to explain; the frontend part was added in step 6. |
 
 ---
 
@@ -611,6 +611,8 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 - No rate limiting or lockout on login.
 - No way to correct a forgotten Clock Out.
 - No audit history beyond the shift row itself.
+- The frontend keeps the token in `sessionStorage`, which a script injected into the page could read (Decision 13). Logout is client-side only; the token stays valid on the server until it expires.
+- No Content-Security-Policy (Future improvements).
 
 ## Verification status
 
@@ -650,6 +652,16 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 | Docker Compose: SQL Server healthy, API reaches it | Verified manually 2026-11-16: `docker compose up -d --build`, db `healthy`; `/health` returned `503` without the database, `200` after a temporary `CREATE DATABASE TimeClock`, `503` again after dropping it. Same check passed with `dotnet run` on the host using `127.0.0.1,1433`. |
 | Frontend installs, lints, builds and serves | Verified manually 2026-11-16 (`npm ci`, `npm run lint`, `npm run build`, `npm run dev` serving the page titled "Time Clock") |
 | Vite proxy forwards `/api` to the API | Verified manually 2026-11-16: `/api/x` through port 5173 returned `404` with `Server: Kestrel`; with the API stopped it returned `502` |
+| Vite proxy target `127.0.0.1` (Decision 14) | **Verified 2026-11-17.** Before the change, Node checks on the developer's machine: `localhost` resolves to `[::1, 127.0.0.1]`; `::1:5080` gives `ECONNREFUSED`; `localhost:5080` connects only with `autoSelectFamily` on (to `127.0.0.1`) and is refused with it off. After the change: `POST http://localhost:5173/api/auth/login` (unknown user) through the dev server returned `401` with `server: Kestrel` and `code` `INVALID_CREDENTIALS`. The browser check below went through the same proxy. |
+| Frontend clock ban (ESLint, Decision 9) | **Verified 2026-11-17**, red then green (outputs below): seven clock uses added to `App.tsx` gave seven `no-restricted-globals` / `no-restricted-properties` errors; reverted (`git diff` empty), `npm run lint` passed. |
+| Frontend automated tests | **2026-11-17:** `npm test` in `src/Frontend`: 7 files, 120 tests passed (Vitest 5.1.0, jsdom). They cover formatting, the API client, the token store, the message mapping, login and logout, the status screen and punches, and the history. `npm run lint` and `npm run build` passed. `npm ci` passed. |
+| Punch requests carry no body, time or employee id | **Verified 2026-11-17** by automated test, red then green (outputs below): the recorded clock-in and clock-out requests are `POST` to the exact URL with no body, no `Content-Type`, and `Authorization` as the only header. In the browser check, Chrome's network log showed both punches with `hasPostData: false` and `Authorization` as the only non-browser header. |
+| Zurich display independent of the browser's time zone | **Verified 2026-11-17** by automated tests, red then green (outputs below): with `TZ` set to `Asia/Jerusalem`, `America/New_York` and `UTC` (each first checked with `Intl.DateTimeFormat().resolvedOptions().timeZone`), the formatter and the status screen show `2026-11-17 11:05:13 (UTC+01:00)` for `2026-11-17T11:05:13.450+01:00`, and both fall-back `02:30:00` values with their offsets. |
+| Session handling (storage, logout, `401`) | **Verified 2026-11-17** by automated tests (red-green for logout and for `401`, outputs below): login stores the session in `sessionStorage`; logout removes it; a stored session survives a reload; storage that throws on every access still allows login and logout; a `401` from status, history or a punch clears the session and shows the login screen with "Your session has ended. Please log in again."; a `401` from login is "Incorrect username or password." In the browser check, a `401` after an API restart did the same. |
+| No double punch | **Verified 2026-11-17** by automated tests, red then green (outputs below): two clicks inside one React batch send one request; while a punch is pending the punch button and Log out are disabled and "Contacting the time service…" is shown. |
+| Frontend error messages | **Verified 2026-11-17** by automated tests: every row of plan 006 section 6.2 by `status` and `code`, including open item 19: for clock-in and clock-out, `500` (with and without a code), `502`, `503` and `504` without a code, and no response, each show "may not have been recorded", send exactly one status `GET` and no second punch; the two `503` codes say "Nothing was recorded" and do not refresh; for status and history, `502`, `503` and `504` without a code show "Cannot reach the server". |
+| npm audit after the new test packages | **Checked 2026-11-17:** 7 moderate entries before and after (`vitest`, `jsdom`, `@testing-library/react`, `@testing-library/dom`): all the existing `minimatch` advisory through `typescript-eslint` (Decision 5). Nothing new. |
+| UI in a real browser against the Compose API | **Verified 2026-11-17** with headless Chrome 157, driven through the DevTools protocol by a script (not clicked by a person), through `npm run dev` and the Compose API with the real time API. Text and screenshots checked: login as `anna.keller` showed "Signed in as Anna Keller" and the history. Clock in: while pending, "Contacting the time service…" with Clock in and Log out disabled; then "Clocked in since 2026-11-17 13:14:04 (UTC+01:00), Zurich time." and an "In progress" row. A second tab, logged in separately and still showing "You are not clocked in.", clicked Clock in: `409`, then one status `GET`, and "You are already clocked in. The status has been refreshed." with the active shift. Clock out: "Clocked out at 2026-11-17 13:14:09 (UTC+01:00). Shift duration: 0 h 00 min 04 s." After `docker compose restart api` (new Development key), Clock in gave `401`, the login screen with "Your session has ended. Please log in again.", and an empty `sessionStorage`. The token (308 characters) was not in the URL or the page HTML; the console showed only Vite and React DevTools messages; the API log contained neither the token nor the password. |
 
 ### Evidence: red-green run for the active-shift index (2026-11-16)
 
@@ -696,6 +708,21 @@ Each guard was removed temporarily, the guarding test was run (red), the file wa
 
 No commit contains a mutated state.
 
+### Evidence: red-green runs for the step 6 guards (2026-11-17)
+
+Each guard was removed temporarily in the working tree, the guarding test or lint was run (red), the file was restored (verified byte-identical with `cmp`, or `git diff` empty), and the run was repeated (green). Command for tests: `npx vitest run <file> -t "<test>"` in `src/Frontend`.
+
+| # | Guard removed | Test | Red output | Green |
+|---|---|---|---|---|
+| 1 | ESLint clock ban (mutation: `Date.now()`, `new Date()`, `Date()`, `performance.now()`, `globalThis.Date`, `new Intl.DateTimeFormat().format()` and an alias `const D = Date` added to `App.tsx`) | `npm run lint` | `✖ 7 problems (7 errors, 0 warnings)`: `Unexpected use of 'Date'` (4), `'performance.now' is restricted`, `'globalThis.Date' is restricted`, `'Intl.DateTimeFormat' is restricted` | lint exit 0 |
+| 2 | Zurich display (mutation: `formatZurich` converts with `new Date(value)` to the browser's zone) | `format.test.ts` | `Tests 6 failed`; for example `Asia/Jerusalem`: `Received: "2026-11-17 12:05:13 (UTC+01:00)"`, `America/New_York`: `"2026-11-17 05:05:13 …"`, `UTC`: `"2026-11-17 10:05:13 …"` (expected `11:05:13`) | `Tests 20 passed` |
+| 3 | Logout clears storage (mutation: no `clearSession()`) | `logs out: removes the session from sessionStorage …` | `AssertionError: expected '{"accessToken":"token-abc","displayNa…' to be null` | `1 passed` |
+| 4 | Punch without a body (mutation: client adds `{ "clockInUtc": … }` to POSTs) | `Clock in/Clock out sends a POST with no body …` | `2 failed`: `expected true to be false` (the request had a body) | `2 passed` |
+| 5 | In-flight guard (mutation: guard removed) | `sends exactly one request for a double click …` | `AssertionError: expected 2 to be 1` | `1 passed` |
+| 6 | Session end on `401` (mutation: `onUnauthorized()` not called) | `a 401 while loading the status / clocking in …` | `2 failed`: `Unable to find role="status"` (the page still showed "Signed in as …") | `2 passed` |
+
+`token-abc` is a fixed fake value in the tests. No commit contains a mutated state.
+
 ## Change log
 
 | Date | Change |
@@ -715,3 +742,4 @@ No commit contains a mutated state.
 | 2026-11-17 | Step 5 implemented. Decision 11: failed logins do not log the submitted username. Decision 10: unknown routes without a token give `401`. Known limitations extended. Verification table and red-green evidence for five guards added. |
 | 2026-11-17 | Stale statements corrected (docs only): header status, Decision 1 signing key edge case, Decision 2 edge cases aligned with Decisions 10 to 12, Decision 3 edge cases with exact codes, Decision 4 folder list, Decision 6 `/health` and signing key notes, Decision 10 code introduction, A5, and the TimeAPI.io format verification row now points to its tests. No verification status changed. |
 | 2026-11-17 | Plan 006 approved. Decision 13 (session in `sessionStorage`), Decision 14 (frontend design), Decision 9 frontend rules, CSP future improvement. Resolved open items 2, 16 to 19 and the frontend part of 8. No code written. |
+| 2026-11-17 | Step 6 implemented: ESLint clock ban, proxy target `127.0.0.1`, UI and tests. Verification table and red-green evidence for six guards added. End-of-step consistency scan: header status, Decision 5 proxy target, Decision 9 alternatives row; known limitations extended. |

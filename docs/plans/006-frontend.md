@@ -3,6 +3,16 @@
 **Date:** 2026-11-17
 **Status:** Approved on 2026-11-17. Open items 16 to 18 approved as proposed. Open item 19 approved with an addition: for clock-in and clock-out, a `500`, and a `502`, `503` or `504` without a `code`, also mean "outcome unknown" (it may not have been recorded; refresh the status once with a `GET`, never repeat the action). Only `503 TIME_SERVICE_UNAVAILABLE` and `503 TIME_NOT_PLAUSIBLE` keep "Nothing was recorded". For read-only calls, a `502`, `503` or `504` without a `code` still means "server unreachable". Section 6.2 reflects this.
 **Covers:** Plan 001 step 6.
+
+**Outcome (2026-11-17):** Implemented in the commit sequence of section 14 and verified (see the `DECISIONS.md` verification table and the red-green evidence for six guards). Deviations from this plan:
+
+- The `401` red-green (number 3 in section 10) was run in commit 7, not commit 6, because the first authenticated call (the status) arrives with the status screen.
+- The ESLint red run used seven violations, not four: it added an alias (`const D = Date`), `globalThis.Date` and `Intl.DateTimeFormat`.
+- `src/test/setup.ts` was added, because Vitest runs without globals and Testing Library's automatic cleanup needs them.
+- The rule `react-hooks/set-state-in-effect` rejected the first version of the status effect. The initial load was restructured (no behavior change).
+- The zone tests also run with `UTC`, in addition to `Asia/Jerusalem` and `America/New_York`.
+- The browser check used headless Chrome 157, driven by a script through the DevTools protocol, with screenshots checked. No person clicked through the UI. The "clock in again" case used a second tab with a stale screen, because the UI shows only the applicable button.
+- Found during implementation: on Windows, Vitest fails when the current directory has a lowercase drive letter (`c:\`). This is documented in the README and in `CLAUDE.md`.
 **Related:** `CLAUDE.md` rules 1, 2, 5 and 6 and the end-of-step consistency rule; `DECISIONS.md` Decisions 5, 6, 9, 10, 11 and 12, open items 2 and 8, and the new open items 16 to 19 (section 11).
 
 ## 1. Goal

@@ -1,7 +1,7 @@
 # Plan 001: Architecture and delivery plan
 
 **Date:** 2026-11-16
-**Status:** Draft. Step 1 (time provider spike) completed and its result approved on 2026-11-16. No implementation started.
+**Status:** Approved as the delivery plan. Steps 0 to 6 are done (see the outcome sections of plans 002 to 006 and the `DECISIONS.md` verification table); steps 7 and 8 are pending.
 **Deadline:** Sunday 2026-11-22, 08:00.
 **Related:** `DECISIONS.md`, `CLAUDE.md`
 
@@ -149,4 +149,4 @@ Each step ends with a small commit (or a few) and an update to `DECISIONS.md` wh
 
 ## 10. Open items
 
-Tracked in `DECISIONS.md` under "Open items". The time API provider is resolved. The most important ones to resolve next: frontend token storage, error code details.
+Tracked in `DECISIONS.md` under "Open items". Open items 6, 7 and 8 (backend part) remain open.

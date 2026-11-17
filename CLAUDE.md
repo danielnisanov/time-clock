@@ -11,7 +11,7 @@ A Time Clock (attendance) system: employees clock in and out of shifts.
 - Frontend: React
 - Decisions and their reasoning live in `DECISIONS.md`. Plans live in `docs/plans/`. The log of how Claude Code was used lives in `docs/claude-code-log.md`.
 
-Current stage: authentication and shift endpoints complete (plan 001 step 5, plan 005). The frontend is still a placeholder. Do not start the next step unless asked.
+Current stage: React UI complete (plan 001 step 6, plan 006), on top of the authentication and shift endpoints (step 5). Steps 7 (hardening) and 8 (final README and run-through) are pending. Do not start the next step unless asked.
 
 ## Hard rules
 
@@ -95,9 +95,9 @@ Keep this section accurate: only list commands that were actually run and work. 
 - Run backend on the host: set `ConnectionStrings__TimeClock` (use `127.0.0.1,1433`, see README), then `dotnet run --project src/Backend/TimeClock.Api`
 - Call the API by hand (Git Bash, API from Docker Compose; see README "Using the API"): `curl -s -X POST http://localhost:5080/api/auth/login -H 'Content-Type: application/json' -d '{"username":"anna.keller","password":"Demo-Anna-2026!"}'`, then `curl -s -X POST http://localhost:5080/api/shifts/clock-in -H "Authorization: Bearer <accessToken>"` (likewise `clock-out`, `GET /api/shifts/current`, `GET /api/shifts?page=1&pageSize=20`)
 - Install frontend dependencies: `npm ci` (in `src/Frontend`)
-- Run frontend: `npm run dev` (in `src/Frontend`, http://localhost:5173, proxies `/api` to port 5080)
-- Lint and build frontend: `npm run lint`, `npm run build` (in `src/Frontend`)
-- Run frontend tests: _TBD_
+- Run frontend: `npm run dev` (in `src/Frontend`, http://localhost:5173, proxies `/api` to `127.0.0.1:5080`)
+- Lint and build frontend: `npm run lint`, `npm run build` (in `src/Frontend`). `npm run lint` also enforces the browser clock ban (Decision 9).
+- Run frontend tests: `npm test` (in `src/Frontend`). Single file or test: `npx vitest run src/components/StatusPanel.test.tsx -t "<test name>"`. On Windows, run it from a path with an uppercase drive letter (`C:\…`); with `c:\…` Vitest fails with "Cannot read properties of undefined (reading 'config')" (README Troubleshooting).
 
 ## Layout
 

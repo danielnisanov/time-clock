@@ -79,6 +79,25 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
 - **What the developer decided or corrected:** The stale statements were found in a review done in a separate Claude chat, not by Claude Code itself, and the developer sent them to Claude Code as a list. Claude Code fixed every item on the list in commit `62e8126`. The developer also asked for a scan for other contradictions. That scan, by Claude Code, found six more groups of stale statements and fixed them in the same commit: Decision 1 (signing key source), Decision 3 (edge cases without exact error codes, and the "working name" label), Decision 4 (folder list, and `/health` anonymity still described as future), Decision 6 (JWT key note still in the future tense), Decision 10 (code introduction still in the future tense), and assumption A5. No verification status was changed.
 - **Outcome:** Lesson recorded: a living document drifts away from the code. From now on, each step ends with a scan of `DECISIONS.md` for statements that the code or later decisions contradict (rule added to the `CLAUDE.md` working agreement).
 
+### 2026-11-17: React UI (plan 001 step 6, plan 006)
+
+- **Task:** Plan, then implement the login, status and history screens with no browser clock, the ESLint clock ban, frontend tests with red-green evidence, a check in a real browser, and the end-of-step consistency scan.
+- **What Claude Code did:** Wrote plan 006 and raised open items 16 to 19. Checked the proxy question with evidence: `localhost` resolves to `::1` first, and only Node's IPv4 fallback made it work, so the proxy target became `127.0.0.1`. Implemented the plan in nine commits and ran red-green checks for six guards. Ran `npm ci`, lint, build and 120 frontend tests, and the backend suite (134 passed, 1 explicit). Drove headless Chrome through the DevTools protocol against the Compose API for the browser check.
+- **What the developer decided:** sessionStorage for the token, with `try/catch` and logout. No browser clock, and expiry handled only by `401`. Zurich display. Punch rules. Error handling by `code`. The test scope. Approved open items 16 to 18 as proposed, and 19 with an addition: for punches, a `500` and a `502`, `503` or `504` without a code also mean "outcome unknown", with one status refresh and a test for it.
+- **Who caught what:**
+  - **Raised by Claude Code in the plan (challenges to the request):**
+    - The requested ESLint rule (`Date.now()` and `new Date()` without arguments) misses `Date()` called as a function and aliases (open item 16).
+    - A network failure on a punch does not mean "nothing was recorded" (open item 19).
+    - A `401` on login must not be treated as an ended session.
+  - **Added by the developer:** treating `500` and gateway errors without a code as "outcome unknown" on punches, with its own test. Claude Code's proposal had covered only network failures and unexpected responses.
+  - **Found by Claude Code during implementation:** Vitest fails on Windows when the shell's directory has a lowercase drive letter (`c:\`, as in this session's shell). Diagnosed by comparing runs from `c:\` and `C:\`, and documented in the README and `CLAUDE.md`. The React hooks lint rule rejected the first status effect, which was restructured.
+  - **Consistency scan (Claude Code, the new `CLAUDE.md` rule, first application):**
+    - Fixed in `DECISIONS.md`: the header status, the Decision 5 proxy target (`localhost`), and the Decision 9 alternatives row ("arrives in step 6").
+    - Fixed outside `DECISIONS.md`: the plan 001 status line ("No implementation started") and its open items line, the README status and "What to expect", and the `CLAUDE.md` stage and test command.
+  - **Not caught by a separate review:** no separate review was run for this step.
+- **Limits of the evidence:** the browser check was scripted in headless Chrome, not clicked by a person. The history already contained two shifts of `anna.keller` (12:37 and 12:43) that this check did not create.
+- **Outcome:** 120 frontend tests and 134 backend tests pass. Six guards are shown red without their protection and green with it. The UI works end to end in a real browser against the real time API.
+
 ## Template for future entries
 
 ```

@@ -7,7 +7,7 @@ An attendance system: employees clock in and out of shifts. Every recorded times
 - Design decisions and their reasoning: [`DECISIONS.md`](DECISIONS.md)
 - Work plans: [`docs/plans/`](docs/plans/)
 
-**Status:** API complete: login and clock in/out (plan 001 step 5). The frontend is still a placeholder.
+**Status:** API and UI complete: login, clock in/out and shift history (plan 001 steps 5 and 6). Hardening and the final run-through (steps 7 and 8) are pending.
 
 ## Prerequisites
 
@@ -29,11 +29,14 @@ npm run dev                     # http://localhost:5173
 
 The API container runs in the `Development` environment. On startup it applies the database migrations and creates the demo accounts below.
 
-What to expect at this stage:
+What to expect:
 
-- `http://localhost:5173` shows a placeholder page.
+- `http://localhost:5173` shows the login screen. Log in with a demo account below.
+- After login: your status (clocked in or not) with one button, Clock in or Clock out, and your shift history. All times are Zurich times as returned by the API, shown with their UTC offset, whatever the time zone of your computer.
+- A punch can take a few seconds, because the API asks the external time service. If the time service fails, nothing is recorded and the page says so.
+- After an API restart you are asked to log in again (the local signing key is regenerated).
 - `http://localhost:5080/health` returns `Healthy`.
-- The Vite dev server forwards `/api/*` to the API.
+- The Vite dev server forwards `/api/*` to the API on `127.0.0.1:5080`.
 
 Stop everything with `docker compose down`. Add `-v` to also delete the database volume.
 
@@ -82,6 +85,13 @@ dotnet test --solution TimeClock.sln
 
 The database tests require Docker: they start their own SQL Server container with Testcontainers. The time provider tests use a stubbed HTTP handler and need neither Docker nor the internet.
 
+Frontend tests (Vitest, no Docker needed):
+
+```
+cd src/Frontend
+npm test
+```
+
 A live smoke test against the real TimeAPI.io runs only on explicit request:
 
 ```
@@ -124,3 +134,5 @@ The API refuses to start if the connection string is missing or if the `Europe/Z
 3. Start Docker Desktop again and wait until `docker info` reports `OSType: linux`.
 
 If it keeps happening, update Docker Desktop and check the memory assigned to WSL.
+
+**`npm test` fails with `TypeError: Cannot read properties of undefined (reading 'config')` and "no tests".** On Windows this happened when the shell's current directory had a lowercase drive letter (`c:\Users\…`, as in some VS Code terminals). Vitest then loads two copies of itself. Change to the directory with an uppercase drive letter (for example `cd C:\Users\…\time-clock\src\Frontend` in PowerShell, or `cd "C:/Users/…/src/Frontend"` in Git Bash) and run `npm test` again.
