@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using TimeClock.Api.Errors;
 
 namespace TimeClock.Api.Time;
 
@@ -11,7 +12,7 @@ namespace TimeClock.Api.Time;
 public sealed class TimeServiceUnavailableExceptionHandler(IProblemDetailsService problemDetailsService)
     : IExceptionHandler
 {
-    public const string ErrorCode = "TIME_SERVICE_UNAVAILABLE";
+    public const string ErrorCode = ErrorCodes.TimeServiceUnavailable;
 
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
@@ -30,7 +31,7 @@ public sealed class TimeServiceUnavailableExceptionHandler(IProblemDetailsServic
                 Status = StatusCodes.Status503ServiceUnavailable,
                 Title = "Time service unavailable",
                 Detail = "The official time could not be obtained. Nothing was recorded. Please try again.",
-                Extensions = { ["code"] = ErrorCode },
+                Extensions = { [ApiProblemDetails.CodeKey] = ErrorCode },
             },
         });
     }
