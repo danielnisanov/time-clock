@@ -40,7 +40,7 @@ npm ci
 npm run dev
 ```
 
-Then open http://localhost:5173 and log in with a demo account.
+Then open the address that `npm run dev` prints (normally http://localhost:5173; if that port is busy, Vite picks the next one, for example 5174) and log in with a demo account.
 
 - `.env.example` contains a **development-only** SA password for the local SQL Server container. It is the only password in the repository apart from the demo accounts below. Do not reuse it anywhere.
 - Both containers listen on `127.0.0.1` only. The API runs in the `Development` environment: on startup it applies the database migrations and creates the demo accounts. There is no separate database setup step.
@@ -171,13 +171,13 @@ Wait-Healthy
 "API restarted with the real time API."
 ```
 
-Real output (Windows PowerShell 5.1, 2026-11-18). Docker Compose progress lines and trace ids are shortened:
+Real output from the clean-clone run-through (Windows PowerShell 5.1, a fresh database, 2026-11-18 local time). Docker Compose progress lines and trace ids are shortened. The script creates `login.json` in the current folder for a moment and deletes it.
 
 ```
 Logged in as Anna Keller
 
 1. Clock in (expect 200):
-{"id":23,"clockInUtc":"2026-11-17T22:21:02.411Z","clockOutUtc":null,"clockInZurich":"2026-11-17T23:21:02.411+01:00","clockOutZurich":null,"durationSeconds":null}
+{"id":1,"clockInUtc":"2026-11-17T22:30:54.179Z","clockOutUtc":null,"clockInZurich":"2026-11-17T23:30:54.179+01:00","clockOutZurich":null,"durationSeconds":null}
 HTTP 200
 
 2. Clock in again (expect 409 SHIFT_ALREADY_ACTIVE):
@@ -185,7 +185,7 @@ HTTP 200
 HTTP 409
 
 3. Clock out (expect 200):
-{"id":23,"clockInUtc":"2026-11-17T22:21:02.411Z","clockOutUtc":"2026-11-17T22:21:03.241Z","clockInZurich":"2026-11-17T23:21:02.411+01:00","clockOutZurich":"2026-11-17T23:21:03.241+01:00","durationSeconds":0}
+{"id":1,"clockInUtc":"2026-11-17T22:30:54.179Z","clockOutUtc":"2026-11-17T22:30:54.833Z","clockInZurich":"2026-11-17T23:30:54.179+01:00","clockOutZurich":"2026-11-17T23:30:54.833+01:00","durationSeconds":0}
 HTTP 200
 
 4. No token (expect 401 UNAUTHENTICATED):
@@ -196,10 +196,10 @@ HTTP 401
  Container time-clock-api-1 Recreated
  Container time-clock-api-1 Started
 Logged in as Anna Keller
-Shifts before: 7
+Shifts before: 1
 {"type":"https://tools.ietf.org/html/rfc9110#section-15.6.4","title":"Time service unavailable","status":503,"detail":"The official time could not be obtained. Nothing was recorded. Please try again.","code":"TIME_SERVICE_UNAVAILABLE","traceId":"00-…"}
 HTTP 503
-Shifts after:  7
+Shifts after:  1
 
 6. Back to the real time API:
  Container time-clock-api-1 Recreated
@@ -289,7 +289,11 @@ The API refuses to start if the connection string is missing, or if the `Europe/
 
 **`localhost` versus `127.0.0.1`.** On Windows, `localhost` resolves to IPv6 `::1` first, while the containers are published on IPv4 `127.0.0.1` only. Use `127.0.0.1` in connection strings and scripts. The Vite proxy already uses `127.0.0.1:5080`.
 
-**Port 1433 or 5080 is already in use** (for example by a local SQL Server, or by another copy of this project's Compose stack). `docker compose up` then fails to bind the port. Stop the other service or stack (`docker compose down` in the other folder), or change the host side of the port in `docker-compose.yml`, for example `127.0.0.1:14330:1433`, and use that port in host connection strings.
+**Port 1433 or 5080 is already in use** (for example by a local SQL Server, or by another copy of this project's Compose stack). `docker compose up` then fails with `Bind for 127.0.0.1:1433 failed: port is already allocated` (seen in the clean-clone run-through, with a second stack running). Stop the other service or stack (`docker compose down` in the other folder), or change the host side of the port in `docker-compose.yml`, for example `127.0.0.1:14330:1433`, and use that port in host connection strings.
+
+**Two copies of the repository share one database.** Docker Compose names the project after the folder (`time-clock`). A second clone in another folder with the same name reuses the same containers and the same database volume, with no port conflict and no warning. This was seen in the clean-clone run-through. Run `docker compose down -v` in the old copy first, or start the new copy with its own name: `docker compose -p time-clock-review up -d --build`.
+
+**Port 5173 is already in use.** Vite then starts on the next free port (for example 5174) and prints it; open that address.
 
 **After an API restart the app asks you to log in again.** In `Development` the API generates a random signing key at every start (no key is committed), so earlier tokens become invalid. This is intended ([Decision 11](DECISIONS.md)).
 
