@@ -54,7 +54,34 @@ describe('history', () => {
     signedIn()
 
     expect(await historyRegion().findByText('No shifts yet.')).toBeTruthy()
+    expect(historyRegion().getByText('Your shifts appear here after you clock in.')).toBeTruthy()
+    expect(historyRegion().queryByRole('table')).toBeNull()
     expect(historyRegion().queryByRole('navigation')).toBeNull()
+  })
+
+  it('shows the UTC offset in every row, with the full value in a tooltip', async () => {
+    const fallBack = {
+      ...sampleShiftClosed,
+      id: 9,
+      clockInZurich: '2026-10-25T02:30:00.000+02:00',
+      clockOutZurich: '2026-10-25T02:30:00.000+01:00',
+      durationSeconds: 3600,
+    }
+    server(() => json(200, { items: [sampleShiftActive, fallBack], page: 1, pageSize: 10, totalCount: 2 }))
+    signedIn()
+
+    const rows = (await historyRegion().findAllByRole('row')).slice(1)
+    for (const row of rows) {
+      expect(row.querySelector('.offset')?.textContent).toMatch(/^UTC[+-]\d{2}:\d{2}$/)
+    }
+    // The two passes of the fall-back hour: same wall time, told apart by the offset.
+    const times = [...rows[1].querySelectorAll('.zurich-time')]
+    expect(times.map((t) => t.textContent)).toEqual(['25 Oct 2026 02:30 UTC+02:00', '25 Oct 2026 02:30 UTC+01:00'])
+    expect(times.map((t) => t.getAttribute('title'))).toEqual([
+      '25 Oct 2026 02:30:00 UTC+02:00, Zurich time',
+      '25 Oct 2026 02:30:00 UTC+01:00, Zurich time',
+    ])
+    expect(rows[1].lastElementChild?.textContent).toBe('1 h 00 min')
   })
 
   it('shows Zurich times and durations from the API, and "In progress" for the active shift', async () => {
@@ -64,8 +91,8 @@ describe('history', () => {
     const rows = await historyRegion().findAllByRole('row')
     expect(rows.map((row) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent))).toEqual([
       ['Clock in (Zurich time)', 'Clock out (Zurich time)', 'Duration'],
-      ['11:05 (17 Nov 2026, UTC+01:00)', '—', 'In progress'],
-      ['11:05 (17 Nov 2026, UTC+01:00)', '19:10 (17 Nov 2026, UTC+01:00)', '8 h 05 min'],
+      ['17 Nov 2026 11:05 UTC+01:00', '—', 'In progress'],
+      ['17 Nov 2026 11:05 UTC+01:00', '17 Nov 2026 19:10 UTC+01:00', '8 h 05 min'],
     ])
   })
 

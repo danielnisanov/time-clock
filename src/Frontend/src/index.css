@@ -392,3 +392,110 @@ button:disabled {
   background: var(--surface);
   margin: 0 0 var(--space-4);
 }
+
+/* History */
+
+.history {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.history th,
+.history td {
+  text-align: left;
+  padding: var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  vertical-align: baseline;
+}
+
+.history th {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.history tbody tr:hover {
+  background: var(--bg);
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--success);
+  background: var(--success-bg);
+}
+
+.empty-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+}
+
+.empty-state svg {
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  color: var(--muted);
+}
+
+.empty-state p {
+  margin: 0;
+}
+
+.paging {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+/* Phones: each shift becomes a stacked block with labels, so nothing is squeezed. */
+@media (max-width: 560px) {
+  .card {
+    padding: var(--space-4);
+  }
+
+  .status-card {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .history thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .history,
+  .history tbody,
+  .history tr,
+  .history td {
+    display: block;
+  }
+
+  .history tr {
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .history td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-1) 0;
+    border-bottom: none;
+  }
+
+  .history td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-weight: 600;
+  }
+}
