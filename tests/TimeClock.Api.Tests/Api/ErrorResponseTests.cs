@@ -2,11 +2,12 @@ using System.Net;
 
 namespace TimeClock.Api.Tests.Api;
 
-/// <summary>Framework-generated errors are ProblemDetails with a code (Decision 10). No database needed.</summary>
-public sealed class ErrorResponseTests : IDisposable
+/// <summary>Framework-generated errors are ProblemDetails with a code (Decision 10).</summary>
+[Collection(SqlServerCollection.Name)]
+public sealed class ErrorResponseTests(SqlServerFixture database) : IDisposable
 {
     private readonly ApiFactory _factory = new(
-        "Server=unused;Database=unused", new ApiFactoryOptions { IncludeProbeController = true });
+        database.ConnectionString, new ApiFactoryOptions { IncludeProbeController = true });
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -23,9 +24,19 @@ public sealed class ErrorResponseTests : IDisposable
     }
 
     [Fact]
-    public async Task Unknown_route_is_404_not_found()
+    public async Task Unknown_route_without_token_is_401_so_routes_cannot_be_probed_anonymously()
     {
         using var client = _factory.CreateClient();
+
+        var response = await client.GetAsync("/api/does-not-exist", Ct);
+
+        await ProblemAssert.IsProblemAsync(response, HttpStatusCode.Unauthorized, "UNAUTHENTICATED");
+    }
+
+    [Fact]
+    public async Task Unknown_route_with_token_is_404_not_found()
+    {
+        using var client = _factory.CreateClientFor(await database.AddEmployeeAsync());
 
         var response = await client.GetAsync("/api/does-not-exist", Ct);
 
@@ -33,11 +44,11 @@ public sealed class ErrorResponseTests : IDisposable
     }
 
     [Fact]
-    public async Task Wrong_method_is_405_method_not_allowed()
+    public async Task Wrong_method_with_token_is_405_method_not_allowed()
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateClientFor(await database.AddEmployeeAsync());
 
-        var response = await client.DeleteAsync("/test-probe/throw", Ct);
+        var response = await client.DeleteAsync("/test-probe/unmarked", Ct);
 
         await ProblemAssert.IsProblemAsync(response, HttpStatusCode.MethodNotAllowed, "METHOD_NOT_ALLOWED");
     }

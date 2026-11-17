@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TimeClock.Api.Auth;
 using TimeClock.Api.Data;
 using TimeClock.Api.Errors;
 using TimeClock.Api.Time;
@@ -25,6 +26,7 @@ builder.Services.AddDbContext<TimeClockDbContext>(options =>
     }
 });
 builder.Services.AddAuthoritativeTime(builder.Configuration);
+builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddProblemDetails(ApiProblemDetails.Configure);
 builder.Services.AddExceptionHandler<TimeServiceUnavailableExceptionHandler>();
 builder.Services.AddHealthChecks().AddDbContextCheck<TimeClockDbContext>();
@@ -50,10 +52,12 @@ app.UseExceptionHandler();
 // Bodyless error responses (404, 405, 401 challenges) become ProblemDetails with a code.
 app.UseStatusCodePages();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapHealthChecks("/health");
+// Anonymous by design (Decision 11): only login and /health skip the fallback policy.
+app.MapHealthChecks("/health").AllowAnonymous();
 
 await app.RunAsync();
 

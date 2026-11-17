@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Testcontainers.MsSql;
@@ -41,11 +42,20 @@ public sealed class SqlServerFixture : IAsyncLifetime
         await db.Database.MigrateAsync();
     }
 
+    public string ConnectionString => _connectionString;
+
+    /// <summary>Connection string for a separate database on the same server (created on first use).</summary>
+    public string ConnectionStringFor(string database) =>
+        new SqlConnectionStringBuilder(_connectionString) { InitialCatalog = database }.ConnectionString;
+
     public TimeClockDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<TimeClockDbContext>().UseSqlServer(_connectionString).Options);
 
-    /// <summary>Adds an employee with a unique username, so tests never share rows.</summary>
-    public async Task<Employee> AddEmployeeAsync()
+    /// <summary>
+    /// Adds an employee with a unique username, so tests never share rows. With a password,
+    /// the hash is a real ASP.NET Core password hash.
+    /// </summary>
+    public async Task<Employee> AddEmployeeAsync(string? password = null)
     {
         await using var db = CreateContext();
         var employee = new Employee
@@ -54,6 +64,11 @@ public sealed class SqlServerFixture : IAsyncLifetime
             DisplayName = "Test Employee",
             PasswordHash = "not-a-real-hash",
         };
+        if (password is not null)
+        {
+            employee.PasswordHash = new PasswordHasher<Employee>().HashPassword(employee, password);
+        }
+
         db.Employees.Add(employee);
         await db.SaveChangesAsync();
         return employee;
