@@ -560,9 +560,9 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 3. ~~**Token lifetime.**~~ Resolved on 2026-11-17: 12 hours, no refresh token. See Decision 11.
 4. ~~**Employee deactivation.**~~ Resolved on 2026-11-16: no deactivation in the MVP and no `IsActive` column, because there is no admin UI that could set it. See Known limitations and Out of scope.
 5. ~~**Error status codes**~~ Resolved on 2026-11-17: clock-out without an active shift returns `409 NO_ACTIVE_SHIFT`. See Decisions 10 and 12.
-6. **Sanity checks on API time.** Whether to compare the API time with the server's clock as a log-only anomaly signal. It must never influence the stored value, and doing so needs care to stay consistent with the time-source constraint.
-7. **Handling of very long open shifts.** Whether to display a warning after a threshold (for example 16 hours). No automatic closing is planned.
-8. **Testing scope.** Which scenarios get automated tests: DST transitions, sequence rules, concurrency, and time API failure modes are the priority. The time provider scenarios are decided (see Decision 3, Testing approach), and the frontend scope is decided (Decision 14, 2026-11-17); the rest remains open.
+6. ~~**Sanity checks on API time.**~~ Resolved on 2026-11-17: not implemented. See Future improvements ("Log-only comparison of the API time with the server clock") and Known limitations (a far-future provider time).
+7. ~~**Handling of very long open shifts.**~~ Resolved on 2026-11-17: no warning. The UI has no clock, and the server cannot know the elapsed time without a fresh authoritative time. A warning would become possible with the "on-demand elapsed time" future improvement.
+8. ~~**Testing scope.**~~ Resolved on 2026-11-17. Backend: sequence rules (`ClockInTests`, `ClockOutTests`), concurrency (`Concurrent_clock_ins_create_exactly_one_shift`, `Concurrent_clock_outs_close_the_shift_exactly_once`), DST (`ShiftReadTests.Zurich_display_and_duration_are_derived_from_utc`, plus the endpoint-level DST tests of plan 007), and time API failure modes (`TimeProviderResilienceTests`, `TimeApiResponseParserTests`, `TimeApiIoTimeProviderTests`, the `503` tests in `ClockInTests` and `ClockOutTests`), as listed in the verification table. Frontend: decided in step 6 (Decision 14).
 9. ~~**Database setup path.**~~ Resolved on 2026-11-16: automatic in Development only, explicit command elsewhere. See Decision 8.
 10. ~~**Development JWT signing key.**~~ Resolved on 2026-11-17: random in-memory key in Development only, with a warning; fail fast elsewhere; `CLAUDE.md` rule 2 unchanged. See Decision 11.
 11. ~~**OpenAPI document and the fallback policy.**~~ Resolved on 2026-11-17: it stays behind the default policy; only login and `/health` are anonymous. See Decision 11.
@@ -574,6 +574,7 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 17. ~~**Display format of Zurich times.**~~ Resolved on 2026-11-17: `2026-11-17 11:05:13 (UTC+01:00)`, offset always shown. See Decision 14.
 18. ~~**Client-side timeout on punch requests.**~~ Resolved on 2026-11-17: none. See Decision 14.
 19. ~~**Outcome of a punch without a clear answer.**~~ Resolved on 2026-11-17: after a network failure, a `500`, or a `502`, `503` or `504` without a `code`, the punch "may not have been recorded" and the status is refreshed once with a `GET`, never repeating the punch. Only the two `503` codes say "Nothing was recorded". For reads, `502`, `503` and `504` without a `code` mean "server unreachable". See Decision 14.
+20. ~~**Minimum Node version.**~~ Resolved on 2026-11-17: `^22.22.2 || ^24.15.0 || >=26`, the strictest range in the lockfile (`jsdom` 31.0.1 and `w3c-xmlserializer` 6.0.0, tests only), declared in `package.json` `engines` and the README. The developer updated Node on the development machine from 22.15.1 to 22.23.5. See Decision 14 and the verification table.
 
 ## Out of scope for the MVP
 
@@ -596,7 +597,8 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 | Improvement | Notes |
 |---|---|
 | Secondary external time provider | Use a second external provider (Time.now is the best candidate from the spike) when the primary fails after its retries. This does not violate the time-source constraint because both sources are external. Deferred to keep the MVP simple; it adds a second response format, validation path and tests. |
-| On-demand "elapsed time in shift" | An action in the UI that asks the server for the elapsed time of the active shift; the server computes it from a fresh authoritative time. Rejected for now to keep the scope small (Decision 12 lists the alternatives). |
+| On-demand "elapsed time in shift" | An action in the UI that asks the server for the elapsed time of the active shift; the server computes it from a fresh authoritative time. Rejected for now to keep the scope small (Decision 12 lists the alternatives). It would also make a warning for very long open shifts possible (open item 7). |
+| Log-only comparison of the API time with the server clock (open item 6) | Not planned. It puts a local clock read next to the most important rule (`CLAUDE.md` rule 1) for little benefit. Its only real use would be to *detect* a provider time far in the future (Known limitations); it could not prevent it without letting the local clock influence the stored value, which rule 1 forbids. |
 | Content-Security-Policy for a production build | Limits what an XSS payload can load or run (Decision 13). Not added now because the Vite dev server that reviewers use injects inline scripts. |
 
 ## Known limitations (so far)
@@ -613,6 +615,7 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 - No audit history beyond the shift row itself.
 - The frontend keeps the token in `sessionStorage`, which a script injected into the page could read (Decision 13). Logout is client-side only; the token stays valid on the server until it expires.
 - No Content-Security-Policy (Future improvements).
+- **A provider time far in the future is recorded.** If TimeAPI.io returned a wrong future time that still passes validation (Decision 3), the punch would be stored with it. Every later punch of that employee would then be rejected with `503 TIME_NOT_PLAUSIBLE` until real time passes the stored value. Recovery is manual: correct or delete the affected row in the database (`ClockInUtc` or `ClockOutUtc` of that employee's latest shift). There is no correction flow in the MVP. A local clock check could detect but not prevent this (open item 6).
 
 ## Verification status
 
@@ -743,3 +746,4 @@ Each guard was removed temporarily in the working tree, the guarding test or lin
 | 2026-11-17 | Stale statements corrected (docs only): header status, Decision 1 signing key edge case, Decision 2 edge cases aligned with Decisions 10 to 12, Decision 3 edge cases with exact codes, Decision 4 folder list, Decision 6 `/health` and signing key notes, Decision 10 code introduction, A5, and the TimeAPI.io format verification row now points to its tests. No verification status changed. |
 | 2026-11-17 | Plan 006 approved. Decision 13 (session in `sessionStorage`), Decision 14 (frontend design), Decision 9 frontend rules, CSP future improvement. Resolved open items 2, 16 to 19 and the frontend part of 8. No code written. |
 | 2026-11-17 | Step 6 implemented: ESLint clock ban, proxy target `127.0.0.1`, UI and tests. Verification table and red-green evidence for six guards added. End-of-step consistency scan: header status, Decision 5 proxy target, Decision 9 alternatives row; known limitations extended. |
+| 2026-11-17 | Plan 007 approved. Resolved open items 6 (Future improvements), 7, 8 and 20 (Node minimum). Known limitation for a far-future provider time with manual recovery. |

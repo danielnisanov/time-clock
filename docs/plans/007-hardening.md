@@ -1,7 +1,10 @@
 # Plan 007: Hardening and closing open decisions
 
 **Date:** 2026-11-17
-**Status:** Draft, waiting for approval. No code is written and nothing except this plan is committed until it is approved.
+**Status:** Approved on 2026-11-17, including no username trimming and no client-disconnect test. Additions from the developer:
+- The disconnect, database-failure-after-time-call and deleted-employee cases are documented as "by design / by code reading, not covered by a test", never as "verified".
+- The far-future time scenario is a Known limitation with the manual database recovery.
+- Open item 20: the developer updated Node with winget (`OpenJS.NodeJS.22`) to v22.23.5 and checked it: `npm ci` without `EBADENGINE`, `npm test` 120 of 120, `npm audit` unchanged (7 moderate, `minimatch`). The range is declared in `engines` and the README.
 **Covers:** Plan 001 step 7.
 **Related:** `CLAUDE.md` (all hard rules, the end-of-step consistency rule); `DECISIONS.md` Decisions 1 to 3 and 9 to 14, open items 6 to 8, Known limitations, Out of scope; plans 001 to 006.
 
