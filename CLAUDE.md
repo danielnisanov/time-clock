@@ -72,6 +72,7 @@ If you are unsure whether a use of the clock is allowed, ask.
 
 - Plan first. For non-trivial work, write or update a plan in `docs/plans/` before coding, and wait for approval.
 - Keep `DECISIONS.md` current. When a decision is made or changed, update the document in the same change.
+- At the end of each step, scan `DECISIONS.md` for statements that the code or later decisions contradict, and fix them in the same step.
 - Make small, meaningful commits with clear English messages (imperative mood, for example `Add unique filtered index for active shifts`). History must show the progression of the work; do not squash into one commit.
 - Add tests with the code they cover. Priorities: sequence rules, concurrency, DST transitions, time API failure modes.
 - Keep it simple. No layers or abstractions without a reason written in `DECISIONS.md`. Avoid speculative features; see the out-of-scope list in `DECISIONS.md`.
