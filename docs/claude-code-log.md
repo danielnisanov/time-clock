@@ -156,6 +156,24 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
 - **Limits of the evidence:** the browser check was scripted, not done by a person, and the pending state was produced by holding the real request in the browser.
 - **Outcome:** 149 frontend tests pass, lint and build pass, and the UI is checked at 1280 px and 360 px in light and dark mode.
 
+### 2026-11-17: Investigation of the flaky frontend run
+
+- **Task:** Investigate the one-off `1 failed | 143 passed` before commit `d90f3f6`. Run the frontend suite 30 times and the backend suite 5 times, find and fix the cause, with red-green evidence if it reproduces.
+- **What Claude Code did:**
+  - Ran the loops, saving every output outside the repository. The frontend failed in 7 of 30 runs; the backend passed 5 of 5.
+  - Identified two causes:
+    1. An app bug: an effect that ran after a deliberate logout found no token, and the app showed "Your session has ended". A late `401` after logout would do the same.
+    2. A test race in the history reload test.
+  - Wrote a deterministic test for the bug, which was red, then fixed `onUnauthorized` to end only an active session, which made it green. Made the history test wait for the reload.
+  - Reran the suite: 30 of 30 passed.
+- **What the developer decided or corrected:** The developer asked for the investigation after Claude Code's report of the unexplained failure, and expected a timing-sensitive wait as the likely cause. That expectation matched only the second cause. The first was a real user-facing bug: a misleading message after logout.
+- **Who caught what:**
+  - **The original failure:** Claude Code reported it, without a test name.
+  - **The decision to investigate systematically:** the developer.
+  - **Both causes:** found by Claude Code through the repeated runs.
+  - Whether the original one-off failure was one of these two tests cannot be proven, because its output was not kept. These two are the only failures seen in 30 runs.
+- **Outcome:** two fix commits (`2f36747`, `c19e193`). 150 frontend tests pass consistently, and the backend is stable over 5 runs. Nothing is recorded under Known limitations, because the cause was found and fixed.
+
 ## Template for future entries
 
 ```
