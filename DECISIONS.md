@@ -2,8 +2,8 @@
 
 Living document. It records the decisions made for the Time Clock system, the reasoning behind them, the edge cases identified, and what was deliberately left out. It is updated as decisions are made or changed.
 
-**Last updated:** 2026-11-16
-**Implementation status:** Nothing is implemented yet. Everything below describes decisions and intended behavior. Items move to "Verified" only after they are implemented and checked (tests run or manual verification performed).
+**Last updated:** 2026-11-17
+**Implementation status:** Steps 0 to 5 of plan 001 are done: decisions, time provider spike, scaffold, data model, time provider, and the authentication and shift API. Steps 6 to 8 are pending: React UI, hardening, final README and run-through. The frontend is still a placeholder. Statements about the frontend describe intended behavior. Items move to "Verified" only after they are implemented and checked (tests run or manual verification performed); see Verification status.
 
 ## How to read this document
 
@@ -69,7 +69,7 @@ JWT gives a real identity boundary for little code. The key security property, t
 - Valid token for an employee that no longer exists in the database: respond `401`, not `500`.
 - Employee ID present in a request body or query string: ignored; the JWT subject is the only source of identity.
 - Repeated failed logins: no lockout or rate limiting in the MVP (listed under known limitations).
-- Signing key: loaded from configuration or user secrets, never committed to the repository.
+- Signing key: loaded from configuration (`Jwt:SigningKey`), never committed to the repository. In Development only, a random in-memory key is generated when none is configured (Decision 11).
 
 ---
 
@@ -111,13 +111,14 @@ The most important invariant, "at most one open shift per employee", maps direct
 
 ### Edge Cases
 
-- **Double Clock In (race):** both requests try to insert an open shift. One succeeds, the other violates the unique index and the API returns `409 Conflict` with a clear message. The API maps the SQL Server unique-violation error (2601/2627) to this response.
-- **Clock Out without an open shift:** `409 Conflict` (or `404`; to be fixed in the API contract), no data change.
-- **Double Clock Out (race):** the update targets only rows where `ClockOutUtc IS NULL` and checks the affected row count. Only one request wins; the other gets `409`.
+- **Double Clock In (race):** both requests try to insert an open shift. One succeeds, the other violates the unique index and the API returns `409 SHIFT_ALREADY_ACTIVE`. The API maps the SQL Server unique-violation error (2601/2627) on `IX_Shifts_EmployeeId_Active` to this response (Decision 12).
+- **Clock Out without an open shift:** `409 NO_ACTIVE_SHIFT`, no data change (Decisions 10 and 12).
+- **Double Clock Out (race):** the update targets only rows where `ClockOutUtc IS NULL` and checks the affected row count. Only one request wins; the other gets `409 NO_ACTIVE_SHIFT`.
 - **Shift crossing midnight:** no special handling. A shift is one row regardless of date. Display uses the Zurich date of `ClockInUtc`.
 - **DST spring forward / fall back:** a shift may last one hour more or less than the wall clock difference suggests. Durations are computed from UTC. The ambiguous local hour in autumn is why local time is not stored.
-- **Forgotten Clock Out:** the shift stays open and is shown as active with its running duration. There is no auto-close and no correction flow in the MVP (see Out of scope and Open items).
-- **Clock Out time earlier than Clock In time** (for example, the time API returns inconsistent values): rejected by the check constraint and by an application-level check before the write; the shift stays open.
+- **Forgotten Clock Out:** the shift stays open and is shown as active with its Zurich clock-in time. There is no running duration (`durationSeconds` is `null`, Decision 12), no auto-close and no correction flow in the MVP (see Out of scope and Open items).
+- **Clock Out time earlier than Clock In time** (for example, the time API returns inconsistent values): the conditional update includes `ClockInUtc <= @now`, so nothing is written, the shift stays open, and the API returns `503 TIME_NOT_PLAUSIBLE` (Decision 12). The check constraint is the database backstop.
+- **Clock In time earlier than the employee's latest recorded punch:** `503 TIME_NOT_PLAUSIBLE`, nothing written (Decision 12).
 
 ---
 
@@ -182,7 +183,7 @@ The product value of an attendance clock is a trustworthy timestamp. Refusing to
 
 - Availability of punches is bounded by the availability of the time provider. This trade-off is accepted and documented.
 - The recorded time is the time at which the API answered, which can be slightly earlier than the moment the row is committed (network and DB latency). Accepted; the difference is small relative to shift length.
-- Time access is behind an abstraction (working name `IAuthoritativeTimeProvider`) so tests can substitute a deterministic implementation. The abstraction does not wrap the system clock; the production implementation is the HTTP client only.
+- Time access is behind an abstraction (`IAuthoritativeTimeProvider`) so tests can substitute a deterministic implementation. The abstraction does not wrap the system clock; the production implementation is the HTTP client only.
 - The time API call happens before the database transaction starts, so no transaction is held open during network I/O.
 - The instant from the provider is truncated to whole milliseconds by **flooring** (rounding down to the start of the millisecond) before it is used or stored, matching the `datetime2(3)` columns (plan 003). Flooring never produces a time later than the one the API returned, and it makes the value returned to the client identical to the stored value, with no implicit rounding by SQL Server or SqlClient.
 - Retries and timeouts use `Microsoft.Extensions.Http.Resilience` (Polly v8) with an explicit pipeline: a total timeout, then retries with exponential backoff and jitter, then a timeout per attempt (plan 004). `Retry-After` headers are ignored so the budget stays bounded. `408` is retried as well, as a transient timeout.
@@ -193,9 +194,9 @@ The product value of an attendance clock is a trustworthy timestamp. Refusing to
 - Timeout, connection failure, HTTP `5xx`, or `429`: treated as transient, retried within the retry budget.
 - Other `4xx` responses: treated as non-transient, not retried.
 - Malformed JSON, missing fields, unparseable timestamp, a timestamp without an offset, a time zone other than `Europe/Zurich`, or an offset that disagrees with `utc_offset_seconds` or with the Zurich time zone rules for that instant: treated as an invalid response, not retried, operation rejected (see Response validation).
-- Retry budget exhausted: API returns `503 Service Unavailable` with a stable error code (for example `TIME_SERVICE_UNAVAILABLE`) and a user-friendly message. Nothing is written.
+- Retry budget exhausted: API returns `503 TIME_SERVICE_UNAVAILABLE` with a user-friendly message (Decision 10). Nothing is written.
 - Response returns local time without an offset: the Zurich fall-back hour is ambiguous. The chosen provider must expose an unambiguous instant (UTC or an offset). This is a selection criterion for the provider.
-- Implausible value (for example earlier than the employee's latest recorded shift time): rejected rather than stored.
+- Implausible value (earlier than the employee's latest recorded punch, or earlier than the active shift's clock-in on clock-out): rejected with `503 TIME_NOT_PLAUSIBLE`, nothing stored (Decision 12).
 - Time API returns a successful response but the database write then fails: nothing is recorded, the user sees an error and may retry with a fresh time.
 
 ### Testing approach for the time provider
@@ -221,7 +222,7 @@ The HTTP implementation is tested with mocked HTTP responses (a stub `HttpMessag
 
 - The backend targets .NET 10 (LTS). `global.json` pins SDK `10.0.404` with `rollForward: latestFeature`, so any .NET 10 SDK at or above 10.0.404 builds the project and an older one fails with a clear message.
 - The API uses Controllers (`[ApiController]`), not Minimal APIs.
-- The backend is a single project, `src/Backend/TimeClock.Api`, organized by folders (`Controllers`, `Data`, `Time`, and later `Shifts`, `Auth`).
+- The backend is a single project, `src/Backend/TimeClock.Api`, organized by feature folders (`Auth`, `Data`, `Employees`, `Errors`, `Shifts`, `Time`). Controllers live in their feature folders (`Auth/AuthController.cs`, `Shifts/ShiftsController.cs`).
 - EF Core packages and the local `dotnet-ef` tool are pinned to the 10.0.x line (10.0.15).
 
 ### Context
@@ -252,7 +253,7 @@ Controllers are the most familiar model for reviewers and give automatic validat
 ### Edge Cases
 
 - The template's `WeatherForecast` sample was removed because it calls `DateTime.Now`, which `CLAUDE.md` forbids.
-- A `GET /health` endpoint (EF Core database check) was added so the database connection can be verified; it is not an attendance endpoint and must remain anonymous once authentication is added.
+- A `GET /health` endpoint (EF Core database check) was added so the database connection can be verified; it is not an attendance endpoint and is one of the two anonymous endpoints under the fallback policy (Decision 11).
 
 ---
 
@@ -313,9 +314,9 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 ### Consequences
 
 - The API connects as `sa`. Acceptable for local development only; a real deployment would use a least-privilege login.
-- `GET /health` reports `Unhealthy` (`503`) until the `TimeClock` database exists. Creating the schema is part of plan 001 step 3 (open item 9).
+- `GET /health` reports `Unhealthy` (`503`) while the `TimeClock` database is unreachable or does not exist. In the Compose setup the API runs in `Development` and creates the database and schema at startup (Decision 8, which resolved open item 9), so `/health` is `Healthy` once startup completes.
 - When running the API on the host with `dotnet run`, the connection string must use `127.0.0.1,1433`, not `localhost,1433`. On Windows `localhost` resolves to IPv6 `::1` first, the container port is bound to IPv4 `127.0.0.1` only, and SqlClient timed out instead of falling back (observed 2026-11-16).
-- The development-only JWT signing key behavior described in plan 002 section 6 is implemented with authentication in plan 001 step 5, not in the scaffold.
+- The development-only JWT signing key behavior described in plan 002 section 6 was implemented in plan 001 step 5 (Decision 11).
 
 ---
 
@@ -400,7 +401,7 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 
 - Every API error is an RFC 9457 ProblemDetails response (`application/problem+json`) with an added `code` property that holds a stable, machine-readable identifier, for example `TIME_SERVICE_UNAVAILABLE`.
 - Clients branch on `status` and `code`, never on `title` or `detail` text. No internal details (exception messages, URLs, upstream status codes) are returned.
-- Codes are introduced with the endpoints that produce them (step 5 adds the shift and authentication codes).
+- Codes are introduced with the endpoints that produce them. Step 4 added `TIME_SERVICE_UNAVAILABLE`; step 5 added the rest of the set below.
 
 ### Error code set (plan 005)
 
@@ -491,7 +492,7 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 | A2 | The workplace is in Switzerland; Zurich time is the business time | Time zone is fixed in configuration, not per employee. |
 | A3 | Initial parameters: 3 second timeout per attempt, up to 3 attempts, short backoff with jitter (base delay 200 ms), and a total budget of 10 seconds for the whole call | Configurable in `appsettings.json`, section `TimeApi`, and validated at startup. In the 2026-11-16 spike TimeAPI.io answered in about 0.26 to 0.52 s, well within a 3 second timeout. The total budget (added in plan 004) bounds the user's wait; the worst case with the defaults is about 9.6 s. |
 | A4 | Retries use a standard resilience library for `HttpClient` rather than hand-written loops | Fewer bugs, easier to explain. |
-| A5 | SQL Server is run locally through Docker Compose for reviewers | Documented in the README once it exists. |
+| A5 | SQL Server is run locally through Docker Compose for reviewers | Documented in the README ("Run locally"). |
 | A6 | Password hashing uses the ASP.NET Core password hasher | Salted, iterated hashing without adopting the full Identity framework. |
 | A7 | UI language is English only | Per project language rules. |
 | A8 | Local development and the Docker Compose setup use HTTP only (port 5080); HTTPS redirection is not enabled | Avoids certificate setup for reviewers. A real deployment would terminate TLS at a reverse proxy. Revisit if the deployment target changes. |
@@ -560,7 +561,7 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 | Migrations applied at startup in Development only | **Verified manually 2026-11-16**: Compose from an empty volume (`docker compose down -v`, `up -d --build`, API environment `Development`) applied `InitialCreate` and `/health` returned `200`. The same image in `Production` against a new database name applied nothing (database not created, `/health` `503`). |
 | Explicit migration command outside Development | **Verified manually 2026-11-16**: `dotnet ef database update` (environment unset) against a new database created `Employees`, `Shifts` and the filtered unique index, with 0 employees (no seed). Database dropped afterwards. |
 | Demo seed: Development only, hashed, idempotent | **Verified manually 2026-11-16**: three employees created on first start; hashes 84 characters with the ASP.NET Core v3 format marker (`AQAA`); still 3 employees after an API restart; none created by the explicit command or in `Production`. |
-| TimeAPI.io v1 response format (fields, offset, zone echo, error on unknown zone) | Checked manually with `curl` on 2026-11-16 against the live API; raw responses in `docs/spikes/001-time-provider-responses.md`. Not yet covered by code or tests. |
+| TimeAPI.io v1 response format (fields, offset, zone echo, error on unknown zone) | Checked manually with `curl` on 2026-11-16 against the live API; raw responses in `docs/spikes/001-time-provider-responses.md`. The code's handling of this format is covered by the automated tests in the rows below (2026-11-16): `TimeApiResponseParserTests.Real_captured_response_is_accepted_and_floored` parses a verbatim body from the spike file, other parser tests cover the fields, offset and zone checks, and `TimeApiIoTimeProviderTests.Valid_response_returns_floored_utc_instant_from_the_v1_zone_endpoint` checks the v1 URL and query string. Error responses are classified by status code only: `400`, `401` and `404` give one attempt and a failure (`TimeApiIoTimeProviderTests`, `TimeProviderResilienceTests`). The plain-text `Invalid Timezone` body itself is not replayed in a test. The live format through the production code was confirmed by the explicit smoke test (row "Live call to TimeAPI.io"). |
 | Backend-only time retrieval with retries | **Verified 2026-11-16 by automated tests** (`TimeProviderResilienceTests`, stub handler under the real pipeline): timeout on every attempt gives 3 attempts then failure; timeout then success gives 2 attempts; `500`, `502`, `503`, `504`, `408`, `429` give 3 attempts then failure; connection failure is retried; `400`, `401`, `404` and invalid bodies give 1 attempt; a `429` with `Retry-After: 1 h` does not extend the wait; the attempt count follows `MaxAttempts` (1 and 5); the total budget ends the call before all attempts. Three consecutive runs passed. |
 | Response validation, including offset against Zurich rules | **Verified 2026-11-16 by automated tests** (`TimeApiResponseParserTests`): accepted and rejected offsets just before and after 2026-03-29 01:00 UTC and 2026-10-25 01:00 UTC (rejections come from check 6, because `utc_offset_seconds` matches the stated offset); both passes of the ambiguous hour `02:30` accepted as different instants; floor (`.853685` gives `.853`, `.999999` gives `.999`); no fraction digits and 7 fraction digits accepted; missing, null and mistyped fields, malformed JSON, non-object JSON, no offset, unparseable values, other zone (including `Europe/Berlin` with the same offset) and offset mismatches rejected. |
 | Mocked HTTP tests for timeout, HTTP errors, invalid JSON, retry exhaustion | **Verified 2026-11-16**: see the two rows above. The stub is the primary handler and the test base URL is `https://timeapi.invalid/`; the time tests need no Docker. |
@@ -651,3 +652,4 @@ No commit contains a mutated state.
 | 2026-11-16 | Step 4 implemented: time provider, validation, resilience pipeline, 503 mapping, analyzer enforcement. Verification table updated, including the live smoke test and the mutation evidence. |
 | 2026-11-17 | Plan 005 approved. Decision 10 error code set; Decision 11 (JWT details, approximate timing equalization, clock-use notes); Decision 12 (shift endpoints, plausibility, active-shift duration alternatives); future improvement for on-demand elapsed time. Resolved open items 3, 5 and 10 to 15. No code written. |
 | 2026-11-17 | Step 5 implemented. Decision 11: failed logins do not log the submitted username. Decision 10: unknown routes without a token give `401`. Known limitations extended. Verification table and red-green evidence for five guards added. |
+| 2026-11-17 | Stale statements corrected (docs only): header status, Decision 1 signing key edge case, Decision 2 edge cases aligned with Decisions 10 to 12, Decision 3 edge cases with exact codes, Decision 4 folder list, Decision 6 `/health` and signing key notes, Decision 10 code introduction, A5, and the TimeAPI.io format verification row now points to its tests. No verification status changed. |
