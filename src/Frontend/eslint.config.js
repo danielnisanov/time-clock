@@ -29,6 +29,9 @@ const bannedIntlDateTimeFormat = {
   message: clockMessage,
 }
 
+const htmlMessage =
+  'DECISIONS.md Decision 13: no HTML injection. Render values as text so React escapes them.'
+
 export default defineConfig([
   globalIgnores(['dist']),
   {
@@ -45,6 +48,23 @@ export default defineConfig([
     rules: {
       'no-restricted-globals': ['error', ...bannedClockGlobals],
       'no-restricted-properties': ['error', ...bannedClockProperties, bannedIntlDateTimeFormat],
+      // DECISIONS.md Decision 13: the token is in sessionStorage, so HTML injection must not be
+      // possible. API values are rendered only as text, which React escapes.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: htmlMessage,
+        },
+        {
+          selector: "AssignmentExpression > MemberExpression.left[property.name=/^(innerHTML|outerHTML)$/]",
+          message: htmlMessage,
+        },
+        {
+          selector: "CallExpression[callee.property.name='insertAdjacentHTML']",
+          message: htmlMessage,
+        },
+      ],
     },
   },
   {
