@@ -32,6 +32,11 @@ public sealed class ShiftsController(ShiftService shifts) : ControllerBase
     public async Task<ActionResult<ShiftResponse>> ClockIn(CancellationToken cancellationToken) =>
         ToActionResult(await shifts.ClockInAsync(User.GetEmployeeId(), cancellationToken));
 
+    /// <summary>Ends the active shift at the authoritative time. 200, 409 NO_ACTIVE_SHIFT, or 503.</summary>
+    [HttpPost("clock-out")]
+    public async Task<ActionResult<ShiftResponse>> ClockOut(CancellationToken cancellationToken) =>
+        ToActionResult(await shifts.ClockOutAsync(User.GetEmployeeId(), cancellationToken));
+
     private ActionResult<ShiftResponse> ToActionResult(PunchResult result) => result.Error switch
     {
         null => result.Shift!,
