@@ -98,6 +98,36 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
 - **Limits of the evidence:** the browser check was scripted in headless Chrome, not clicked by a person. The history already contained two shifts of `anna.keller` (12:37 and 12:43) that this check did not create.
 - **Outcome:** 120 frontend tests and 134 backend tests pass. Six guards are shown red without their protection and green with it. The UI works end to end in a real browser against the real time API.
 
+### 2026-11-17: Hardening and closing open decisions (plan 001 step 7, plan 007)
+
+- **Task:** Close open items 6 to 8, review the documented and undocumented edge cases, add tests only where a gap matters, audit dependencies, settle the Node version, and remove the empty `Controllers` folder.
+- **What Claude Code did:**
+  - Wrote plan 007 with an edge-case table that maps every documented case to its test or to "no test".
+  - Read the code for the undocumented cases and ran both audits (NuGet: none; npm: the known `minimatch` advisory only).
+  - Implemented the plan in eight commits: endpoint DST tests, paging and header edge tests, a test that pins the username whitespace behavior, an ESLint HTML-injection ban, and the Node `engines` field.
+  - Ran red-green checks for three guards, the full backend suite (151 passed, 1 explicit), and the frontend checks on Node 22.23.5.
+  - Checked the `431` by hand against Compose.
+- **What the developer decided:**
+  - Open item 6: no clock comparison, moved to Future improvements.
+  - Open item 7: no long-shift warning.
+  - Open item 8: closed with pointers to the existing tests.
+  - Accepted Claude Code's two calls: no username trimming and no disconnect test.
+  - Required the disconnect, database-failure and deleted-employee cases to be worded as "by design / by code reading, not covered by a test", never "verified".
+  - Updated Node personally (winget, 22.23.5) and verified `npm ci`, `npm test` and `npm audit` on it.
+- **Who caught what:**
+  - **Caught by the developer:** the `EBADENGINE` warnings on Node 22.15.1 during step 6. In step 6, Claude Code showed only the last lines of the `npm ci` output, did not see the warnings, and recorded only "passed". The developer raised them in the step 7 request, which led to open item 20.
+  - **Found by Claude Code in the review:**
+    - The existing DST tests inserted rows straight into the database, so plausibility through the fall-back hour was untested at the endpoints.
+    - Without the upper bound, `page=2147483647` overflows to a `500`. Shown by the red run.
+    - SQL Server ignores trailing spaces in username comparisons. Confirmed by a test.
+    - Kestrel's `431` has no `code`, now recorded as an exception to Decision 10.
+    - A far-future provider time would block an employee's later punches. Raised as a limited challenge to open item 6; the developer kept the decision and had it recorded as a known limitation.
+  - **Consistency scan (Claude Code):**
+    - Fixed in `DECISIONS.md`: the header status, the "Open items (not yet decided)" heading now that all items are resolved, the step 5 test-count row, and the step 6 rows that did not name their Node version.
+    - Fixed outside `DECISIONS.md`: the plan 001 status and open-items lines, the README status, and the `CLAUDE.md` stage.
+  - **Not caught by a separate review:** no separate review was run for this step.
+- **Outcome:** 152 backend tests (151 passed, 1 explicit) and 120 frontend tests pass. All open items are resolved. Step 8 (final README and run-through) remains.
+
 ## Template for future entries
 
 ```

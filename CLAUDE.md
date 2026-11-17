@@ -11,7 +11,7 @@ A Time Clock (attendance) system: employees clock in and out of shifts.
 - Frontend: React
 - Decisions and their reasoning live in `DECISIONS.md`. Plans live in `docs/plans/`. The log of how Claude Code was used lives in `docs/claude-code-log.md`.
 
-Current stage: React UI complete (plan 001 step 6, plan 006), on top of the authentication and shift endpoints (step 5). Steps 7 (hardening) and 8 (final README and run-through) are pending. Do not start the next step unless asked.
+Current stage: hardening complete (plan 001 step 7, plan 007), on top of the API (step 5) and the React UI (step 6). Step 8 (final README and run-through) is pending. Do not start the next step unless asked.
 
 ## Hard rules
 
@@ -81,7 +81,7 @@ If you are unsure whether a use of the clock is allowed, ask.
 
 ## Commands
 
-Keep this section accurate: only list commands that were actually run and work. Run from the repository root unless stated otherwise. Last verified 2026-11-16.
+Keep this section accurate: only list commands that were actually run and work. Run from the repository root unless stated otherwise. Last verified 2026-11-17.
 
 - Build backend: `dotnet build TimeClock.sln`
 - Run backend tests: `dotnet test --solution TimeClock.sln` (the database tests require Docker; check `docker info` first). Single test: add `--filter-method "*.TestName"`. Time tests only, no Docker needed: `--filter-namespace "TimeClock.Api.Tests.Time"`.
@@ -94,7 +94,8 @@ Keep this section accurate: only list commands that were actually run and work. 
 - Stop: `docker compose down` (add `-v` to delete the database volume)
 - Run backend on the host: set `ConnectionStrings__TimeClock` (use `127.0.0.1,1433`, see README), then `dotnet run --project src/Backend/TimeClock.Api`
 - Call the API by hand (Git Bash, API from Docker Compose; see README "Using the API"): `curl -s -X POST http://localhost:5080/api/auth/login -H 'Content-Type: application/json' -d '{"username":"anna.keller","password":"Demo-Anna-2026!"}'`, then `curl -s -X POST http://localhost:5080/api/shifts/clock-in -H "Authorization: Bearer <accessToken>"` (likewise `clock-out`, `GET /api/shifts/current`, `GET /api/shifts?page=1&pageSize=20`)
-- Install frontend dependencies: `npm ci` (in `src/Frontend`)
+- Dependency audits: `dotnet list TimeClock.sln package --vulnerable --include-transitive`, and `npm audit` (in `src/Frontend`). Report results; do not change versions without approval.
+- Install frontend dependencies: `npm ci` (in `src/Frontend`; Node `^22.22.2 || ^24.15.0 || >=26`, see `engines`)
 - Run frontend: `npm run dev` (in `src/Frontend`, http://localhost:5173, proxies `/api` to `127.0.0.1:5080`)
 - Lint and build frontend: `npm run lint`, `npm run build` (in `src/Frontend`). `npm run lint` also enforces the browser clock ban (Decision 9).
 - Run frontend tests: `npm test` (in `src/Frontend`). Single file or test: `npx vitest run src/components/StatusPanel.test.tsx -t "<test name>"`. On Windows, run it from a path with an uppercase drive letter (`C:\…`); with `c:\…` Vitest fails with "Cannot read properties of undefined (reading 'config')" (README Troubleshooting).

@@ -3,7 +3,7 @@
 Living document. It records the decisions made for the Time Clock system, the reasoning behind them, the edge cases identified, and what was deliberately left out. It is updated as decisions are made or changed.
 
 **Last updated:** 2026-11-17
-**Implementation status:** Steps 0 to 6 of plan 001 are done: decisions, time provider spike, scaffold, data model, time provider, the authentication and shift API, and the React UI. Steps 7 and 8 are pending: hardening, final README and run-through. Items move to "Verified" only after they are implemented and checked (tests run or manual verification performed); see Verification status.
+**Implementation status:** Steps 0 to 7 of plan 001 are done: decisions, time provider spike, scaffold, data model, time provider, the authentication and shift API, the React UI, and hardening. Step 8 is pending: final README and run-through. Items move to "Verified" only after they are implemented and checked (tests run or manual verification performed); see Verification status.
 
 ## How to read this document
 
@@ -421,6 +421,8 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 
 `403` is not used, because there are no roles. Because of the fallback policy, an unknown route without a token gives `401`, not `404`; routes cannot be probed anonymously. Framework-generated errors (status code pages, model validation, unhandled exceptions) receive the code for their status from one central customization. `GET /health` is an infrastructure endpoint and keeps the standard health-check text body (`Healthy` or `Unhealthy`).
 
+**Exception (plan 007):** Kestrel rejects a request whose headers exceed its limit (32 KB in total by default), for example a huge `Authorization` header, with `431 Request Header Fields Too Large` **before** the application runs. That response has no body and therefore no `code`. The limit is left at its default. The frontend treats it as an unexpected response.
+
 ---
 
 ## Decision 11: JWT authentication details
@@ -467,6 +469,13 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 - `GET /api/shifts?page=&pageSize=`: own shifts, newest first, `pageSize` 1 to 100.
 - Responses contain UTC values and Zurich display values with an explicit offset, derived from UTC with the time zone database. `durationSeconds` is computed from UTC.
 - **Active shift:** `clockOutUtc`, `clockOutZurich` and `durationSeconds` are `null`. The UI shows only the Zurich clock-in time, with no running timer and no browser clock (open item 12).
+- **Paging bounds:** `page` 1 to 1,000,000 and `pageSize` 1 to 100. The upper bound on `page` keeps the database offset `(page - 1) * pageSize` far from `int` overflow; without it, `page=2147483647` gave `500` (plan 007 red-green).
+
+### Failure cases documented by design and by code reading, not covered by a test (plan 007)
+
+- **Client disconnects during a punch.** The request's cancellation token is passed to the time call and to EF Core. A disconnect during the time call cancels it, and nothing is written. A disconnect during the write cannot leave a partial state: the write is one statement (an `INSERT`, or one conditional `UPDATE`), which commits completely or not at all. The client never sees the answer, and the UI treats a lost response as "outcome unknown" with one status refresh (Decision 14).
+- **The database write fails after the time call succeeded.** The exception becomes `500 INTERNAL_ERROR`, and the statement is not committed. The UI treats a `500` on a punch as "outcome unknown" (Decision 14).
+- **The employee is deleted between token validation and the write.** The foreign key rejects the insert, giving `500`. There is no function in the application that deletes employees.
 
 ### Plausibility check
 
@@ -507,7 +516,7 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 
 ### Consequences
 
-- **Not immune to XSS.** A script injected into the page could read the token. Mitigations: React escapes all rendered text; no `dangerouslySetInnerHTML`, `innerHTML` or `eval`; no third-party scripts or CDNs (everything is bundled from `package-lock.json`); API values are rendered only as text. A Content-Security-Policy is not added, because the Vite dev server that reviewers use injects inline scripts (Future improvements).
+- **Not immune to XSS.** A script injected into the page could read the token. Mitigations: React escapes all rendered text; ESLint bans `dangerouslySetInnerHTML`, assignments to `innerHTML` and `outerHTML`, and `insertAdjacentHTML` (plan 007); `eval` is not used (not enforced by lint); no third-party scripts or CDNs (everything is bundled from `package-lock.json`); API values are rendered only as text. A Content-Security-Policy is not added, because the Vite dev server that reviewers use injects inline scripts (Future improvements).
 
 ---
 
@@ -523,6 +532,7 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 - **Errors are handled by `status` and `code` only**, never by `title` or `detail`. Messages are defined in plan 006 section 6.2. For clock-in and clock-out the outcome is **unknown** after a network failure, after any `500`, and after a `502`, `503` or `504` without a `code`: the message says the punch may not have been recorded, and the status is refreshed once with a `GET`, never by repeating the punch (open item 19). Only `503 TIME_SERVICE_UNAVAILABLE` and `503 TIME_NOT_PLAUSIBLE` say "Nothing was recorded", because the server guarantees it. For read-only calls a `502`, `503` or `504` without a `code` means "server unreachable".
 - **Structure:** plain React state, no routing library, no state management library, no CSS framework. All HTTP goes through one API client module.
 - **Vite proxy target `http://127.0.0.1:5080`.** On the developer's machine `localhost` resolves to `::1` first, and `::1:5080` is refused when the Compose API publishes only on `127.0.0.1`. `localhost` worked only because Node 22 falls back to IPv4 (`autoSelectFamily`); with the fallback off the connection was refused (checked 2026-11-17, plan 006 section 8). `127.0.0.1` also works with `dotnet run`, which binds both loopback addresses.
+- **Node version (open item 20):** `^22.22.2 || ^24.15.0 || >=26`, declared in `package.json` `engines` and the README. It is the strictest range in the lockfile (`jsdom` 31.0.1 and `w3c-xmlserializer` 6.0.0, test dependencies). `engine-strict` is not set, so older versions install with `EBADENGINE` warnings. Verified versions are in the verification table.
 - **Reviewers run the frontend with `npm run dev`**, not in Compose (plan 006 section 9: a third container or nginx adds configuration without a real gain).
 - **Tests (frontend part of open item 8):** Vitest with jsdom and React Testing Library, `fetch` replaced by a recording stub. Scope: login and session storage (including unavailable storage), `401` handling, every error message, pending state and double click, the exact punch request, Zurich display in other time zones, the active-shift display, formatting and paging.
 
@@ -553,7 +563,9 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 | A7 | UI language is English only | Per project language rules. |
 | A8 | Local development and the Docker Compose setup use HTTP only (port 5080); HTTPS redirection is not enabled | Avoids certificate setup for reviewers. A real deployment would terminate TLS at a reverse proxy. Revisit if the deployment target changes. |
 
-## Open items (not yet decided)
+## Open items
+
+All open items are resolved as of 2026-11-17 (step 7). New questions are added here as they come up.
 
 1. ~~**Time API provider.**~~ Resolved on 2026-11-16: TimeAPI.io v1. See Decision 3.
 2. ~~**Frontend token storage.**~~ Resolved on 2026-11-17: `sessionStorage`, with an in-memory fallback. See Decision 13.
@@ -562,7 +574,7 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 5. ~~**Error status codes**~~ Resolved on 2026-11-17: clock-out without an active shift returns `409 NO_ACTIVE_SHIFT`. See Decisions 10 and 12.
 6. ~~**Sanity checks on API time.**~~ Resolved on 2026-11-17: not implemented. See Future improvements ("Log-only comparison of the API time with the server clock") and Known limitations (a far-future provider time).
 7. ~~**Handling of very long open shifts.**~~ Resolved on 2026-11-17: no warning. The UI has no clock, and the server cannot know the elapsed time without a fresh authoritative time. A warning would become possible with the "on-demand elapsed time" future improvement.
-8. ~~**Testing scope.**~~ Resolved on 2026-11-17. Backend: sequence rules (`ClockInTests`, `ClockOutTests`), concurrency (`Concurrent_clock_ins_create_exactly_one_shift`, `Concurrent_clock_outs_close_the_shift_exactly_once`), DST (`ShiftReadTests.Zurich_display_and_duration_are_derived_from_utc`, plus the endpoint-level DST tests of plan 007), and time API failure modes (`TimeProviderResilienceTests`, `TimeApiResponseParserTests`, `TimeApiIoTimeProviderTests`, the `503` tests in `ClockInTests` and `ClockOutTests`), as listed in the verification table. Frontend: decided in step 6 (Decision 14).
+8. ~~**Testing scope.**~~ Resolved on 2026-11-17. Backend: sequence rules (`ClockInTests`, `ClockOutTests`), concurrency (`Concurrent_clock_ins_create_exactly_one_shift`, `Concurrent_clock_outs_close_the_shift_exactly_once`), DST (`ShiftReadTests.Zurich_display_and_duration_are_derived_from_utc`, plus the endpoint-level `DstPunchTests` added in step 7), and time API failure modes (`TimeProviderResilienceTests`, `TimeApiResponseParserTests`, `TimeApiIoTimeProviderTests`, the `503` tests in `ClockInTests` and `ClockOutTests`), as listed in the verification table. Frontend: decided in step 6 (Decision 14).
 9. ~~**Database setup path.**~~ Resolved on 2026-11-16: automatic in Development only, explicit command elsewhere. See Decision 8.
 10. ~~**Development JWT signing key.**~~ Resolved on 2026-11-17: random in-memory key in Development only, with a warning; fail fast elsewhere; `CLAUDE.md` rule 2 unchanged. See Decision 11.
 11. ~~**OpenAPI document and the fallback policy.**~~ Resolved on 2026-11-17: it stays behind the default policy; only login and `/health` are anonymous. See Decision 11.
@@ -615,6 +627,7 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 - No audit history beyond the shift row itself.
 - The frontend keeps the token in `sessionStorage`, which a script injected into the page could read (Decision 13). Logout is client-side only; the token stays valid on the server until it expires.
 - No Content-Security-Policy (Future improvements).
+- Usernames are not trimmed. SQL Server's `=` ignores trailing spaces, so `"anna.keller "` logs in, while a leading space or tab does not (pinned by `LoginTests.Username_with_surrounding_spaces_follows_sql_server_comparison`). Usernames are unique under the same comparison, so this cannot match a different employee.
 - **A provider time far in the future is recorded.** If TimeAPI.io returned a wrong future time that still passes validation (Decision 3), the punch would be stored with it. Every later punch of that employee would then be rejected with `503 TIME_NOT_PLAUSIBLE` until real time passes the stored value. Recovery is manual: correct or delete the affected row in the database (`ClockInUtc` or `ClockOutUtc` of that employee's latest shift). There is no correction flow in the MVP. A local clock check could detect but not prevent this (open item 6).
 
 ## Verification status
@@ -647,7 +660,7 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 | DST-correct duration calculation | **Verified 2026-11-17 by automated tests** (`ShiftReadTests.Zurich_display_and_duration_are_derived_from_utc`): fall back (`02:30+02:00` to `02:30+01:00`, 3600 s), spring forward (`01:30+01:00` to `03:30+02:00`, 3600 s), and midnight crossings in winter and summer. |
 | Error responses | **Verified 2026-11-17 by automated tests** (`ErrorResponseTests`, `LoginTests`): `500 INTERNAL_ERROR` without exception details, `404 NOT_FOUND`, `405 METHOD_NOT_ALLOWED`, `400 VALIDATION_FAILED`, `415 UNSUPPORTED_MEDIA_TYPE`; an unknown route without a token gives `401`. |
 | End-to-end in Docker Compose with the real time API | **Verified manually 2026-11-17** with `curl` (demo account `anna.keller`): wrong password `401 INVALID_CREDENTIALS`; login `200`; `current` empty; clock-in `200` at `2026-11-17T10:05:13.450Z` (`11:05:13.450+01:00`); second clock-in `409`; clock-out `200` (duration 1 s); second clock-out `409`; history returned the shift. |
-| Automated tests | **2026-11-17:** 134 passed, 1 explicit smoke test not run by default (`dotnet test --solution TimeClock.sln`, 135 total, 19 s). They cover database constraints, the time provider, error responses, authentication, login, and all shift endpoints, including concurrency. |
+| Automated tests | **2026-11-17, after step 7:** 151 passed, 1 explicit smoke test not run by default (`dotnet test --solution TimeClock.sln`, 152 total, 17 s). After step 5 it was 134 passed of 135. They cover database constraints, the time provider, error responses, authentication, login, and all shift endpoints, including concurrency. |
 | Backend builds (`dotnet build`, 0 warnings) | Verified manually 2026-11-16 |
 | API fails at startup without a connection string | Verified manually 2026-11-16 (`dotnet run`, unhandled `InvalidOperationException` with a clear message) |
 | API container fails at startup without `Europe/Zurich` data | Verified manually 2026-11-16: image run with an empty `tmpfs` over `/usr/share/zoneinfo` exited after about 2 s with "Time zone 'Europe/Zurich' is not available on this host" (exit code 139). The same image without the override started normally. |
@@ -657,7 +670,13 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 | Vite proxy forwards `/api` to the API | Verified manually 2026-11-16: `/api/x` through port 5173 returned `404` with `Server: Kestrel`; with the API stopped it returned `502` |
 | Vite proxy target `127.0.0.1` (Decision 14) | **Verified 2026-11-17.** Before the change, Node checks on the developer's machine: `localhost` resolves to `[::1, 127.0.0.1]`; `::1:5080` gives `ECONNREFUSED`; `localhost:5080` connects only with `autoSelectFamily` on (to `127.0.0.1`) and is refused with it off. After the change: `POST http://localhost:5173/api/auth/login` (unknown user) through the dev server returned `401` with `server: Kestrel` and `code` `INVALID_CREDENTIALS`. The browser check below went through the same proxy. |
 | Frontend clock ban (ESLint, Decision 9) | **Verified 2026-11-17**, red then green (outputs below): seven clock uses added to `App.tsx` gave seven `no-restricted-globals` / `no-restricted-properties` errors; reverted (`git diff` empty), `npm run lint` passed. |
-| Frontend automated tests | **2026-11-17:** `npm test` in `src/Frontend`: 7 files, 120 tests passed (Vitest 5.1.0, jsdom). They cover formatting, the API client, the token store, the message mapping, login and logout, the status screen and punches, and the history. `npm run lint` and `npm run build` passed. `npm ci` passed. |
+| Frontend automated tests | **2026-11-17:** `npm test` in `src/Frontend`: 7 files, 120 tests passed (Vitest 5.1.0, jsdom). They cover formatting, the API client, the token store, the message mapping, login and logout, the status screen and punches, and the history. `npm run lint` and `npm run build` passed. `npm ci` passed. These step 6 runs, and the browser check, used Node 22.15.1 (see the Node row). |
+| Node version (`^22.22.2 \|\| ^24.15.0 \|\| >=26`) | **Node 22.23.5, 2026-11-17:** verified by the developer after updating Node with winget (`OpenJS.NodeJS.22`): `npm ci` without `EBADENGINE`, `npm test` 120 of 120, `npm audit` unchanged (7 moderate, `minimatch`). Repeated by Claude Code on 22.23.5 (npm 10.9.9) with `engines` declared: `npm ci` 0 `EBADENGINE` warnings, `npm run lint` and `npm run build` passed, `npm test` 120 of 120, `npm audit` 7 moderate (same advisory). **Node 22.15.1, earlier (step 6):** below the declared minimum; `npm ci` printed 15 `EBADENGINE` warnings; lint, build and 120 of 120 tests passed. |
+| DST transitions through the endpoints | **Verified 2026-11-17** by `DstPunchTests`, red then green (outputs below): in the repeated fall-back hour, a clock-in at `02:05+01:00` after a clock-out at `02:10+02:00` is accepted (UTC is later); a clock-out at `02:15+01:00` after a clock-in at `02:40+02:00` is accepted with 2100 s; across the spring-forward gap, `01:59:59+01:00` to `03:00:00+02:00` is 1 s. A shift crossing midnight and the fall-back transition (`22:00+02:00` to `07:00+01:00`) is 36000 s (`ShiftReadTests`). |
+| Paging bounds | **Verified 2026-11-17**, red then green (outputs below): `page=1000000&pageSize=100` gives an empty page; `page=1000001` and `page=2147483647&pageSize=100` give `400 VALIDATION_FAILED`. |
+| Malformed or oversized `Authorization` header | **Verified 2026-11-17:** `Malformed_or_oversized_authorization_header_is_rejected_with_401` (a `Basic` scheme, `Bearer` with no or an empty value, `Bearer a.b.c`, a 20,000-character value, a 20 KB three-part value) gives `401 UNAUTHENTICATED`. Manually against the Compose API with `curl` 8.7.1: a 40,023-byte header line gave `431` with no body and no content type (Decision 10 exception); a 20 KB bearer value gave `401` with `code` `UNAUTHENTICATED`. |
+| Frontend HTML injection ban (Decision 13) | **Verified 2026-11-17**, red then green (outputs below), on Node 22.23.5. |
+| Dependency audits | **2026-11-17 (step 7):** `dotnet list TimeClock.sln package --vulnerable --include-transitive`: no vulnerable packages in `TimeClock.Api` or `TimeClock.Api.Tests`. `npm audit`: 7 moderate entries, all the `minimatch` advisory through `typescript-eslint` (unchanged). No versions changed. |
 | Punch requests carry no body, time or employee id | **Verified 2026-11-17** by automated test, red then green (outputs below): the recorded clock-in and clock-out requests are `POST` to the exact URL with no body, no `Content-Type`, and `Authorization` as the only header. In the browser check, Chrome's network log showed both punches with `hasPostData: false` and `Authorization` as the only non-browser header. |
 | Zurich display independent of the browser's time zone | **Verified 2026-11-17** by automated tests, red then green (outputs below): with `TZ` set to `Asia/Jerusalem`, `America/New_York` and `UTC` (each first checked with `Intl.DateTimeFormat().resolvedOptions().timeZone`), the formatter and the status screen show `2026-11-17 11:05:13 (UTC+01:00)` for `2026-11-17T11:05:13.450+01:00`, and both fall-back `02:30:00` values with their offsets. |
 | Session handling (storage, logout, `401`) | **Verified 2026-11-17** by automated tests (red-green for logout and for `401`, outputs below): login stores the session in `sessionStorage`; logout removes it; a stored session survives a reload; storage that throws on every access still allows login and logout; a `401` from status, history or a punch clears the session and shows the login screen with "Your session has ended. Please log in again."; a `401` from login is "Incorrect username or password." In the browser check, a `401` after an API restart did the same. |
@@ -726,6 +745,18 @@ Each guard was removed temporarily in the working tree, the guarding test or lin
 
 `token-abc` is a fixed fake value in the tests. No commit contains a mutated state.
 
+### Evidence: red-green runs for the step 7 guards (2026-11-17)
+
+Same procedure: mutation in the working tree, red run, restore (verified with `cmp` and an empty `git diff`), green run. `docker info` was checked before every backend run.
+
+| # | Guard removed | Test | Red output | Green |
+|---|---|---|---|---|
+| 1 | Plausibility in UTC (mutation: the clock-in check compares Zurich wall times with `TimeZoneInfo.ConvertTimeFromUtc`) | `DstPunchTests` | `Punches_in_the_repeated_fall_back_hour_follow_utc_not_wall_time`: `clock-in at 2026-10-25T01:05:00Z: expected 200, got 503: {… "code":"TIME_NOT_PLAUSIBLE"}`; `total: 3, failed: 1` | `succeeded: 3` |
+| 2 | Upper bound on `page` (mutation: `Range(1, int.MaxValue)`) | `Invalid_paging_is_400_validation_failed` | `page=1000001`: `Expected 400, got 200: {"items":[],"page":1000001,…}`; `page=2147483647&pageSize=100`: `Expected 400, got 500: {… "code":"INTERNAL_ERROR"}`; `total: 6, failed: 2` | `succeeded: 6` |
+| 3 | HTML injection ban (mutation: `dangerouslySetInnerHTML`, `innerHTML =` and `insertAdjacentHTML` added to `App.tsx`) | `npm run lint` | three `no-restricted-syntax` errors (lines 42, 68, 69), plus one `react-refresh/only-export-components` error caused by the mutation's own `export` | lint exit 0 |
+
+No commit contains a mutated state.
+
 ## Change log
 
 | Date | Change |
@@ -747,3 +778,4 @@ Each guard was removed temporarily in the working tree, the guarding test or lin
 | 2026-11-17 | Plan 006 approved. Decision 13 (session in `sessionStorage`), Decision 14 (frontend design), Decision 9 frontend rules, CSP future improvement. Resolved open items 2, 16 to 19 and the frontend part of 8. No code written. |
 | 2026-11-17 | Step 6 implemented: ESLint clock ban, proxy target `127.0.0.1`, UI and tests. Verification table and red-green evidence for six guards added. End-of-step consistency scan: header status, Decision 5 proxy target, Decision 9 alternatives row; known limitations extended. |
 | 2026-11-17 | Plan 007 approved. Resolved open items 6 (Future improvements), 7, 8 and 20 (Node minimum). Known limitation for a far-future provider time with manual recovery. |
+| 2026-11-17 | Step 7 implemented: endpoint DST tests, paging and header edge tests, username whitespace pinned, HTML injection ban, Node `engines`, empty `Controllers` folder removed. Decision 10 (`431` exception), Decision 12 (paging bounds; failure cases documented by code reading, not tested), Decision 13 (lint-enforced mitigations), Decision 14 (Node). Verification table and red-green evidence added. End-of-step consistency scan: header status, the step 5 test count row, the step 6 rows now name their Node version. |

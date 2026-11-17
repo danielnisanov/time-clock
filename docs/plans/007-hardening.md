@@ -6,6 +6,13 @@
 - The far-future time scenario is a Known limitation with the manual database recovery.
 - Open item 20: the developer updated Node with winget (`OpenJS.NodeJS.22`) to v22.23.5 and checked it: `npm ci` without `EBADENGINE`, `npm test` 120 of 120, `npm audit` unchanged (7 moderate, `minimatch`). The range is declared in `engines` and the README.
 **Covers:** Plan 001 step 7.
+
+**Outcome (2026-11-17):** Implemented in the commit sequence of section 10 and verified (see the `DECISIONS.md` verification table and the red-green evidence for three guards). Backend: 151 passed, 1 explicit (152 total). Frontend on Node 22.23.5: 120 of 120. Deviations from this plan:
+- The ESLint rule bans not only `dangerouslySetInnerHTML` but also assignments to `innerHTML`/`outerHTML` and `insertAdjacentHTML`, because Decision 13 listed `innerHTML` as a mitigation too.
+- The expected `500` for the overflow red run happened as predicted (`page=2147483647`). The red run also showed `page=1000001` returning `200`.
+- The trailing-space assumption was confirmed by the test: trailing spaces log in; a leading space or tab does not.
+- `npm install --package-lock-only` added the `engines` field to the root entry of `package-lock.json`. No package versions changed.
+- The 431 check needed `curl -H @file`, because Windows limits the command line to about 32 KB.
 **Related:** `CLAUDE.md` (all hard rules, the end-of-step consistency rule); `DECISIONS.md` Decisions 1 to 3 and 9 to 14, open items 6 to 8, Known limitations, Out of scope; plans 001 to 006.
 
 ## 1. Goal

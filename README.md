@@ -7,7 +7,7 @@ An attendance system: employees clock in and out of shifts. Every recorded times
 - Design decisions and their reasoning: [`DECISIONS.md`](DECISIONS.md)
 - Work plans: [`docs/plans/`](docs/plans/)
 
-**Status:** API and UI complete: login, clock in/out and shift history (plan 001 steps 5 and 6). Hardening and the final run-through (steps 7 and 8) are pending.
+**Status:** API and UI complete and hardened: login, clock in/out and shift history (plan 001 steps 5 to 7). The final run-through (step 8) is pending.
 
 ## Prerequisites
 

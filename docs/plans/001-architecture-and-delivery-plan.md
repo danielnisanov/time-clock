@@ -1,7 +1,7 @@
 # Plan 001: Architecture and delivery plan
 
 **Date:** 2026-11-16
-**Status:** Approved as the delivery plan. Steps 0 to 6 are done (see the outcome sections of plans 002 to 006 and the `DECISIONS.md` verification table); steps 7 and 8 are pending.
+**Status:** Approved as the delivery plan. Steps 0 to 7 are done (see the outcome sections of plans 002 to 007 and the `DECISIONS.md` verification table); step 8 is pending.
 **Deadline:** Sunday 2026-11-22, 08:00.
 **Related:** `DECISIONS.md`, `CLAUDE.md`
 
@@ -149,4 +149,4 @@ Each step ends with a small commit (or a few) and an update to `DECISIONS.md` wh
 
 ## 10. Open items
 
-Tracked in `DECISIONS.md` under "Open items". Open items 6, 7 and 8 (backend part) remain open.
+Tracked in `DECISIONS.md` under "Open items". All are resolved as of step 7.
