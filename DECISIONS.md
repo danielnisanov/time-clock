@@ -402,6 +402,85 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 - Clients branch on `status` and `code`, never on `title` or `detail` text. No internal details (exception messages, URLs, upstream status codes) are returned.
 - Codes are introduced with the endpoints that produce them (step 5 adds the shift and authentication codes).
 
+### Error code set (plan 005)
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `VALIDATION_FAILED` | Invalid login body, invalid paging parameters, malformed JSON |
+| 401 | `INVALID_CREDENTIALS` | Login with an unknown user or a wrong password (identical responses) |
+| 401 | `UNAUTHENTICATED` | Missing, malformed, expired, tampered or wrongly signed token; token of an employee that no longer exists |
+| 404 | `NOT_FOUND` | Unknown route |
+| 405 | `METHOD_NOT_ALLOWED` | Wrong HTTP method on a known route |
+| 409 | `SHIFT_ALREADY_ACTIVE` | Clock in while a shift is active, including the loser of a concurrent clock-in |
+| 409 | `NO_ACTIVE_SHIFT` | Clock out without an active shift, including the loser of a concurrent clock-out |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Login body that is not JSON |
+| 500 | `INTERNAL_ERROR` | Any unhandled exception; generic detail only |
+| 503 | `TIME_SERVICE_UNAVAILABLE` | Time API failed after retries, or its response was invalid |
+| 503 | `TIME_NOT_PLAUSIBLE` | The authoritative time is earlier than the employee's latest recorded punch (Decision 12) |
+
+`403` is not used, because there are no roles. Framework-generated errors (status code pages, model validation, unhandled exceptions) receive the code for their status from one central customization. `GET /health` is an infrastructure endpoint and keeps the standard health-check text body (`Healthy` or `Unhealthy`).
+
+---
+
+## Decision 11: JWT authentication details
+
+**Status:** Decided (2026-11-17, plan 005). Resolves open items 3, 10, 11 and 14.
+
+### Decision
+
+- **Token:** JWT with HS256, issued with `JsonWebTokenHandler` and validated by `JwtBearer`. Claims: `sub` (employee id), `name`, `jti`, `iat`, `nbf`, `exp`. Issuer `time-clock-api` and audience `time-clock-web` are both validated. Clock skew is 1 minute. Inbound claim mapping is off, and `IncludeErrorDetails` is off, so a `401` does not reveal why the token was rejected.
+- **Lifetime:** 12 hours (`Jwt:LifetimeHours`), with no refresh token (open item 3).
+- **Signing key:** `Jwt:SigningKey`, base64, at least 32 bytes. Outside Development a missing, invalid or short key stops startup. **In Development only**, if no key is configured, the API generates a random 32-byte key in memory at startup and logs a warning that tokens become invalid after a restart. Nothing is committed, so `CLAUDE.md` rule 2 is unchanged (open item 10).
+- **Authenticated by default:** a fallback authorization policy requires an authenticated user for every endpoint without explicit metadata. Only `POST /api/auth/login` and `GET /health` are anonymous. The Development-only OpenAPI document stays behind the default policy (open item 11).
+- **Deleted employee:** `OnTokenValidated` checks that the `sub` employee exists (one primary-key lookup per authenticated request). If not, the request gets `401` (open item 14, Decision 1).
+- **Login:** `PasswordHasher<Employee>` verifies the password. An unknown user and a wrong password return the same `401 INVALID_CREDENTIALS` body.
+- **Timing equalization is approximate, not exact:** for an unknown user the password is checked against a dummy hash created at startup, so both paths pay the PBKDF2 cost. The database lookup and other small differences remain, and timing is not measured by tests.
+- **Logging:** the username and the outcome only. Never passwords, tokens or the `Authorization` header.
+
+### Clock use (CLAUDE.md rule 1)
+
+- **Issuance** reads the clock in exactly one line in `Auth/TokenService.cs`, marked `// CLAUDE.md rule 1 exception: jwt-lifetime - …`. This is the documented allowed exception (authentication, not attendance), and the enforcement guard test checks the marker.
+- **Validation** of `nbf` and `exp` happens inside the JwtBearer and IdentityModel libraries, which read the system clock internally. It is not in this project's code and produces no recorded timestamp. Like the resilience library's duration measurement (Decision 3), it is noted here for transparency.
+
+### Alternatives Considered
+
+| Alternative | Pros | Cons |
+|---|---|---|
+| Let `JsonWebTokenHandler` fill in token times itself | No suppression in our code | Hides the clock use inside a library; one visible marked line is easier to audit. |
+| Committed Development signing key | Tokens survive restarts | Needs a third rule 2 exception; rejected. |
+| Anonymous OpenAPI document in Development | Easier exploration | Rejected by the developer: only login and `/health` are anonymous. |
+| No per-request employee check | No extra query | A token of a deleted employee would reach the endpoints (foreign-key errors on clock-in, empty reads elsewhere) instead of a clean `401`. |
+
+---
+
+## Decision 12: Shift endpoints and the plausibility check
+
+**Status:** Decided (2026-11-17, plan 005). Resolves open items 5, 12, 13 and 15.
+
+### Decision
+
+- Identity comes only from `sub`. No endpoint binds a body, and no route or query parameter carries an employee id or a time.
+- `GET /api/shifts/current` always returns `200`: `{ "active": false, "shift": null }` or `{ "active": true, "shift": {…} }`.
+- `POST /api/shifts/clock-in`: authoritative time first (failure gives `503`, nothing written), then the plausibility check, then the insert. A violation of `IX_Shifts_EmployeeId_Active` gives `409 SHIFT_ALREADY_ACTIVE`. Success returns `200` with the shift (open item 15). There is no pre-check for an active shift before the time call (open item 13).
+- `POST /api/shifts/clock-out`: authoritative time first, then a single conditional `UPDATE … SET ClockOutUtc = @now WHERE … ClockOutUtc IS NULL AND ClockInUtc <= @now` with an affected-row check. Zero rows gives `409 NO_ACTIVE_SHIFT` if no shift is active (open item 5: `409`, not `404`), or `503 TIME_NOT_PLAUSIBLE` if one is active but started later than the authoritative time.
+- `GET /api/shifts?page=&pageSize=`: own shifts, newest first, `pageSize` 1 to 100.
+- Responses contain UTC values and Zurich display values with an explicit offset, derived from UTC with the time zone database. `durationSeconds` is computed from UTC.
+- **Active shift:** `clockOutUtc`, `clockOutZurich` and `durationSeconds` are `null`. The UI shows only the Zurich clock-in time, with no running timer and no browser clock (open item 12).
+
+### Plausibility check
+
+A punch whose authoritative time is earlier than the employee's latest recorded time (`MAX(COALESCE(ClockOutUtc, ClockInUtc))`) is rejected with `503 TIME_NOT_PLAUSIBLE` and nothing is written (open item 13). Equal times are allowed. **This is not a local-clock use:** it compares the new value from the time API with values recorded earlier from the same API. No local clock is read and nothing is extrapolated. `503` was chosen over `409` because the fault is an inconsistent upstream time source that the client cannot fix.
+
+### Active-shift duration: alternatives considered (open item 12)
+
+| Alternative | Pros | Cons |
+|---|---|---|
+| Browser ticking clock (now minus clock-in in the browser) | Live timer | Uses the browser clock, which may be wrong and is banned by rule 1 for anything time-related on the client. |
+| **Clock-in time only (chosen)** | No clock anywhere; simplest; nothing to explain | No live duration in the UI. |
+| On-demand server calculation (an "elapsed time" action) | Authoritative; no client clock | An extra time API call per request, which can fail with `503`; more scope. Kept as a future improvement. |
+| Authoritative time on every status call | Always accurate | Every read depends on the time API (latency up to the 10 s budget, `503` on reads, more load on a provider without a documented rate limit). |
+| Server time once, then `performance.now()` in the browser | Monotonic, accurate elapsed time without the wall clock | Still a client-side calculation; more complexity and edge cases (sleeping tabs, reloads) than the MVP needs. |
+
 ---
 
 ## Working assumptions
@@ -421,13 +500,19 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 
 1. ~~**Time API provider.**~~ Resolved on 2026-11-16: TimeAPI.io v1. See Decision 3.
 2. **Frontend token storage.** In memory only, session storage, or local storage. Trade-off between XSS exposure and convenience on refresh.
-3. **Token lifetime.** Proposed: short-lived access token, no refresh token in the MVP.
+3. ~~**Token lifetime.**~~ Resolved on 2026-11-17: 12 hours, no refresh token. See Decision 11.
 4. ~~**Employee deactivation.**~~ Resolved on 2026-11-16: no deactivation in the MVP and no `IsActive` column, because there is no admin UI that could set it. See Known limitations and Out of scope.
-5. **Error status codes** for "no open shift on Clock Out" (`404` versus `409`). The response *shape* is resolved (Decision 10); the status code is decided in step 5.
+5. ~~**Error status codes**~~ Resolved on 2026-11-17: clock-out without an active shift returns `409 NO_ACTIVE_SHIFT`. See Decisions 10 and 12.
 6. **Sanity checks on API time.** Whether to compare the API time with the server's clock as a log-only anomaly signal. It must never influence the stored value, and doing so needs care to stay consistent with the time-source constraint.
 7. **Handling of very long open shifts.** Whether to display a warning after a threshold (for example 16 hours). No automatic closing is planned.
 8. **Testing scope.** Which scenarios get automated tests: DST transitions, sequence rules, concurrency, and time API failure modes are the priority. The time provider scenarios are decided (see Decision 3, Testing approach); the rest remains open.
 9. ~~**Database setup path.**~~ Resolved on 2026-11-16: automatic in Development only, explicit command elsewhere. See Decision 8.
+10. ~~**Development JWT signing key.**~~ Resolved on 2026-11-17: random in-memory key in Development only, with a warning; fail fast elsewhere; `CLAUDE.md` rule 2 unchanged. See Decision 11.
+11. ~~**OpenAPI document and the fallback policy.**~~ Resolved on 2026-11-17: it stays behind the default policy; only login and `/health` are anonymous. See Decision 11.
+12. ~~**Running duration of an active shift.**~~ Resolved on 2026-11-17: the API returns `null`; the UI shows only the Zurich clock-in time, with no timer and no browser clock. See Decision 12 and Future improvements.
+13. ~~**Plausibility check response, and an optional pre-check.**~~ Resolved on 2026-11-17: `503 TIME_NOT_PLAUSIBLE`; no pre-check before the time call. See Decision 12.
+14. ~~**Token of a deleted employee.**~~ Resolved on 2026-11-17: existence check in `OnTokenValidated`, `401`. See Decision 11.
+15. ~~**Status code of a successful clock-in.**~~ Resolved on 2026-11-17: `200` with the shift. See Decision 12.
 
 ## Out of scope for the MVP
 
@@ -450,6 +535,7 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 | Improvement | Notes |
 |---|---|
 | Secondary external time provider | Use a second external provider (Time.now is the best candidate from the spike) when the primary fails after its retries. This does not violate the time-source constraint because both sources are external. Deferred to keep the MVP simple; it adds a second response format, validation path and tests. |
+| On-demand "elapsed time in shift" | An action in the UI that asks the server for the elapsed time of the active shift; the server computes it from a fresh authoritative time. Rejected for now to keep the scope small (Decision 12 lists the alternatives). |
 
 ## Known limitations (so far)
 
@@ -537,3 +623,4 @@ The red state existed only in the working tree; no commit contains the migration
 | 2026-11-16 | Step 3 implemented: data model, migration, Development-only migration and seed, test project. Decision 7 updated (Microsoft.Testing.Platform). Verification table and red-green evidence added. |
 | 2026-11-16 | Plan 004 approved. Decision 3: resilience library, and the distinction between duration measurement and recorded timestamps. A3: total budget of 10 s. Decision 9 (enforcement, option C) and Decision 10 (ProblemDetails with `code`). |
 | 2026-11-16 | Step 4 implemented: time provider, validation, resilience pipeline, 503 mapping, analyzer enforcement. Verification table updated, including the live smoke test and the mutation evidence. |
+| 2026-11-17 | Plan 005 approved. Decision 10 error code set; Decision 11 (JWT details, approximate timing equalization, clock-use notes); Decision 12 (shift endpoints, plausibility, active-shift duration alternatives); future improvement for on-demand elapsed time. Resolved open items 3, 5 and 10 to 15. No code written. |
