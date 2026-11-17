@@ -53,6 +53,23 @@ public sealed class LoginTests(SqlServerFixture database) : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    // Pins current behavior (plan 007), not an invariant: the username is not trimmed, and SQL
+    // Server's "=" ignores trailing spaces (ANSI padding) but not leading ones. Usernames are
+    // unique under the same comparison, so this cannot match a different employee.
+    [Theory]
+    [InlineData("{0} ", HttpStatusCode.OK)]
+    [InlineData("{0}   ", HttpStatusCode.OK)]
+    [InlineData(" {0}", HttpStatusCode.Unauthorized)]
+    [InlineData("\t{0}", HttpStatusCode.Unauthorized)]
+    public async Task Username_with_surrounding_spaces_follows_sql_server_comparison(string pattern, HttpStatusCode expected)
+    {
+        var employee = await database.AddEmployeeAsync(Password);
+
+        var response = await LoginAsync(new { username = string.Format(pattern, employee.Username), password = Password });
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     [Fact]
     public async Task Wrong_password_and_unknown_user_get_identical_responses()
     {
