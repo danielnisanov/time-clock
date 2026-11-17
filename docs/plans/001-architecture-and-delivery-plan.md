@@ -1,7 +1,7 @@
 # Plan 001: Architecture and delivery plan
 
 **Date:** 2026-11-16
-**Status:** Approved as the delivery plan. Steps 0 to 7 are done (see the outcome sections of plans 002 to 007 and the `DECISIONS.md` verification table); step 8 is pending.
+**Status:** Approved as the delivery plan. All steps (0 to 8) are done; see the outcome sections of plans 002 to 008 and the `DECISIONS.md` verification table.
 **Deadline:** Sunday 2026-11-22, 08:00.
 **Related:** `DECISIONS.md`, `CLAUDE.md`
 

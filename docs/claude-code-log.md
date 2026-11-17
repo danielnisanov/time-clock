@@ -174,6 +174,37 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
   - Whether the original one-off failure was one of these two tests cannot be proven, because its output was not kept. These two are the only failures seen in 30 runs.
 - **Outcome:** two fix commits (`2f36747`, `c19e193`). 150 frontend tests pass consistently, and the backend is stable over 5 runs. Nothing is recorded under Known limitations, because the cause was found and fixed.
 
+### 2026-11-18: Final delivery (plan 001 step 8, plan 008)
+
+- **Task:** Final README, a clean-clone run-through, retaken screenshots, repository hygiene (including the `.claude` folder), and the final documentation pass.
+- **What Claude Code did:**
+  - Wrote plan 008 after checks that found the `.claude` folder missing and no way to simulate a time API failure in Compose.
+  - Added `.claude/settings.json` and the `TIME_API_BASE_URL` demo hook, and rewrote the README.
+  - Ran the clean-clone run-through in PowerShell, following the README literally (including the manual verification script extracted from the README), plus 3 backend and 10 frontend runs on the clone.
+  - Retook the screenshots from a demo session made through the app after `docker compose down -v`, and scanned the tree and history.
+- **What the developer decided:** Approved open items 21 to 24 with additions:
+  - The demo hook is documented as not a production setting.
+  - The screenshots are labeled as a demo session.
+  - The test-only throwaway values rule is written into `CLAUDE.md` rule 2 (approved by the developer) and into `DECISIONS.md`.
+- **Who caught what:**
+  - **Found by Claude Code (the developer's plan item "the .claude folder"):** the folder required by the assignment did not exist at all, although the first commit's `.gitignore` comment said to keep it.
+  - **Claude Code's own mistake, found by its own hygiene scan:** since step 5, the `CLAUDE.md` Commands section contained the demo password in a `curl` line. Rule 2 allows demo passwords only in the seed and the README. Removed; the line now points to the README script.
+  - **Claude Code's near-mistake, caught by itself before committing:**
+    - The README first contained a `docker compose -p` command and a "port in use" description that had not been run, and claimed the script worked in PowerShell 7, which is not installed here.
+    - The `-p` command and the port conflict were then run and their real output used. "PowerShell 7" was removed.
+  - **Found in the clean-clone run-through:** the Compose project name collision, the Vite port fallback, and a new `npm audit` advisory (`picomatch`, high, no fix available, dev tooling only; versions not changed, recorded in Decision 5).
+  - **Found while retaking the screenshots:** the first scripted run stopped when the DevTools connection went idle during a wait, which left a shift open. It was closed through the app in the second run. No database rows were inserted directly.
+  - **Not caught by a separate review:** no separate review was run.
+- **Screenshots:** 12 images from the demo session (four closed shifts of 9, 2, 2 and 2 minutes, plus the pending, clocked-in, error and clocked-out states), each viewed before committing.
+- **Outcome:** the README was followed literally on a clean clone and works. All suites pass repeatedly on the clone. The repository holds no credentials beyond the two rule 2 exceptions.
+
+### Summary: how Claude Code was used across the project
+
+- **Helped most with:** turning decisions into small, test-backed commits; red-green evidence for every invariant guard (index, clock ban, fallback policy, concurrency, plausibility, Zurich display, paging overflow); checking claims against reality (the time provider spike, the IPv4 versus IPv6 proxy, the clean clone); and keeping `DECISIONS.md` and the verification table tied to evidence.
+- **Corrected by the developer:** an incomplete claim about .NET container images (step 2), the `EBADENGINE` warnings Claude Code missed (step 6, found in a separate Claude chat), stale statements in `DECISIONS.md` after step 5 (found in a separate Claude chat), the display format being a recorded decision (plan 006b), and requests that pushed for more rigor (repeated test runs, red-green for the new format, exact wording of untested cases).
+- **Claude Code's own mistakes, found by itself:** a commit made on a failing test run (plan 006b), the demo password in `CLAUDE.md` (step 8), and untested README commands before they were run (step 8).
+- **Raised by Claude Code and accepted by the developer:** the rule 2 gap for a JWT key (step 5), the narrow ESLint clock ban, unknown punch outcomes, wrong daily totals on a paged history, and the real logout bug found through repeated runs.
+
 ## Template for future entries
 
 ```

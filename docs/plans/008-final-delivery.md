@@ -6,6 +6,15 @@
 - 23: the README says the screenshots show a short demo session made through the app.
 - 24: recorded both in `CLAUDE.md` rule 2 (approved by the developer) and in `DECISIONS.md`.
 **Covers:** Plan 001 step 8.
+
+**Outcome (2026-11-18):** Implemented in the commit sequence of section 10 (see the `DECISIONS.md` verification table). Findings and deviations:
+- **Compose project name:** the clean clone was in a folder with the same name (`time-clock`), so Compose treated it as the same project. Its first `docker compose up` took over the working copy's containers and database volume, with no port conflict. The run-through was restarted after `docker compose down -v`, and the README now documents `-p <name>`.
+- **Port conflict:** the real message (`Bind for 127.0.0.1:1433 failed: port is already allocated`) was captured by starting a second stack, and added to the README.
+- **Vite port:** 5173 was taken by an earlier dev server, so Vite used 5174. The README now says to open the address Vite prints.
+- **npm audit:** it reported a new `picomatch` advisory (high, no fix available, dev tooling only). Recorded in Decision 5 and in Known limitations; no versions changed.
+- **Rule 2 violation:** the final hygiene scan found the demo password in the `CLAUDE.md` Commands section, a `curl` line added in step 5. Rule 2 allows demo passwords only in the seed and the README. The line now points to the README script.
+- **Shell:** the manual verification script was run in Windows PowerShell 5.1 only; PowerShell 7 is not installed here. The README says so.
+- **Screenshot run:** the first run stopped when the DevTools connection went idle during a 3-minute wait, leaving a shift open. It was closed through the app at the start of the second run, and the script now keeps the connections busy while waiting.
 **Related:** `CLAUDE.md` (all rules), `DECISIONS.md`, `README.md`, plans 001 to 007 and 006b, `docs/claude-code-log.md`.
 
 ## 1. Goal

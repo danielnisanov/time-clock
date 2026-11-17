@@ -107,7 +107,7 @@ npm run build
 
 ## Manual verification
 
-A copy-paste script for Windows PowerShell 5.1 or PowerShell 7, using `curl.exe`. Run it from the repository root while the Compose stack is running. It walks through:
+A copy-paste script for Windows PowerShell (checked with 5.1; PowerShell 7 was not tried), using `curl.exe`. Run it from the repository root while the Compose stack is running. It walks through:
 1. Log in.
 2. Clock in.
 3. A second clock in (`409`).

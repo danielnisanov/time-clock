@@ -11,7 +11,7 @@ A Time Clock (attendance) system: employees clock in and out of shifts.
 - Frontend: React
 - Decisions and their reasoning live in `DECISIONS.md`. Plans live in `docs/plans/`. The log of how Claude Code was used lives in `docs/claude-code-log.md`.
 
-Current stage: hardening complete (plan 001 step 7, plan 007), on top of the API (step 5) and the React UI (step 6). Step 8 (final README and run-through) is pending. Do not start the next step unless asked.
+Current stage: delivered (plan 001 step 8, plan 008): API, React UI, hardening, final README and a clean-clone run-through. Do not start new work unless asked.
 
 ## Hard rules
 
@@ -82,7 +82,7 @@ If you are unsure whether a use of the clock is allowed, ask.
 
 ## Commands
 
-Keep this section accurate: only list commands that were actually run and work. Run from the repository root unless stated otherwise. Last verified 2026-11-17.
+Keep this section accurate: only list commands that were actually run and work. Run from the repository root unless stated otherwise. Last verified 2026-11-18.
 
 - Build backend: `dotnet build TimeClock.sln`
 - Run backend tests: `dotnet test --solution TimeClock.sln` (the database tests require Docker; check `docker info` first). Single test: add `--filter-method "*.TestName"`. Time tests only, no Docker needed: `--filter-namespace "TimeClock.Api.Tests.Time"`.
@@ -90,11 +90,11 @@ Keep this section accurate: only list commands that were actually run and work. 
 - Clock-ban enforcement: any use of a banned clock API fails `dotnet build` with `RS0030` (Decision 9). An allowed exception is a one-line `#pragma warning disable RS0030 // CLAUDE.md rule 1 exception: <jwt-lifetime|logging-diagnostics> - <reason>` plus `#pragma warning restore RS0030`.
 - Apply database migrations: automatic at API startup in `Development` (Decision 8). Elsewhere: set `ConnectionStrings__TimeClock`, then `dotnet tool restore` and `dotnet ef database update --project src/Backend/TimeClock.Api`
 - Add a migration: set `ConnectionStrings__TimeClock` to any value (no connection is opened), then `dotnet ef migrations add <Name> --project src/Backend/TimeClock.Api --output-dir Data/Migrations`. Review the generated SQL (`dotnet ef migrations script`) for clock functions and defaults.
-- Start SQL Server and API (Docker Compose): `docker compose up -d --build` (requires `.env`, copied from `.env.example`)
+- Start SQL Server and API (Docker Compose): `docker compose up -d --build` (requires `.env`, copied from `.env.example`). A second copy of the repository in a folder with the same name shares the project and its database; give it its own name with `docker compose -p <name> up -d --build` (and `docker compose -p <name> down -v`).
 - Start SQL Server only: `docker compose up -d db`
 - Stop: `docker compose down` (add `-v` to delete the database volume)
 - Run backend on the host: set `ConnectionStrings__TimeClock` (use `127.0.0.1,1433`, see README), then `dotnet run --project src/Backend/TimeClock.Api`
-- Call the API by hand (Git Bash, API from Docker Compose; see README "Using the API"): `curl -s -X POST http://localhost:5080/api/auth/login -H 'Content-Type: application/json' -d '{"username":"anna.keller","password":"Demo-Anna-2026!"}'`, then `curl -s -X POST http://localhost:5080/api/shifts/clock-in -H "Authorization: Bearer <accessToken>"` (likewise `clock-out`, `GET /api/shifts/current`, `GET /api/shifts?page=1&pageSize=20`)
+- Manual verification against Docker Compose (Windows PowerShell 5.1, `curl.exe`): the script in README "Manual verification", run from the repository root. It logs in with a demo account from the README, walks through `200`, `409`, `200`, `401`, and a simulated time API failure (`503`, nothing written) through the `TIME_API_BASE_URL` demo hook, then restores the real time API.
 - Dependency audits: `dotnet list TimeClock.sln package --vulnerable --include-transitive`, and `npm audit` (in `src/Frontend`). Report results; do not change versions without approval.
 - Install frontend dependencies: `npm ci` (in `src/Frontend`; Node `^22.22.2 || ^24.15.0 || >=26`, see `engines`)
 - Run frontend: `npm run dev` (in `src/Frontend`, http://localhost:5173, proxies `/api` to `127.0.0.1:5080`)
