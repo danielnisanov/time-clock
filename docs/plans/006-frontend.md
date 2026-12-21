@@ -72,7 +72,7 @@ The API contracts are unchanged. The backend is not touched in this step.
 | `localStorage` | Survives closing the browser | Readable by any script, and it persists longest, which is the largest exposure |
 | `HttpOnly` cookie | Not readable by script | Needs CSRF protection and backend changes; rejected in Decision 1 |
 
-**XSS mitigations (no claim of immunity):** React escapes all rendered text. There is no `dangerouslySetInnerHTML`, no `eval` or `innerHTML`, and no third-party scripts or CDNs; everything is bundled from `package-lock.json`. API values are rendered only as text. A Content-Security-Policy is not added in this step: the Vite dev server, which reviewers use, injects inline scripts. A CSP for a production build is listed as a future improvement.
+**XSS mitigations (no claim of immunity):** React escapes all rendered text. There is no `dangerouslySetInnerHTML`, no `eval` or `innerHTML`, and no third-party scripts or CDNs; everything is bundled from `package-lock.json`. API values are rendered only as text. A Content-Security-Policy is not added in this step: the Vite dev server, used for local runs, injects inline scripts. A CSP for a production build is listed as a future improvement.
 
 ## 5. Time display without a browser clock
 
@@ -182,7 +182,7 @@ So `http://localhost:5080` works today only because Node 22 falls back from IPv6
 
 This matches the connection-string rule in Decision 6 and removes the dependency on a Node default. It is verified again in the browser check (section 10).
 
-## 9. How the reviewer runs the frontend
+## 9. How the frontend is run locally
 
 **Proposal: keep `npm run dev` with the proxy** (as in the README today).
 

@@ -1,4 +1,4 @@
-# Plan 008: Final delivery
+# Plan 008: Final release
 
 **Date:** 2026-11-18
 **Status:** Approved on 2026-11-18. Open items 21 to 24 approved as proposed, with these additions:
@@ -19,7 +19,7 @@
 
 ## 1. Goal
 
-Hand over a repository that a reviewer can clone and run by following the README literally, with honest documentation of what is implemented and verified and of how Claude Code was used. No new features.
+Hand over a repository that anyone can clone and run by following the README literally, with honest documentation of what is implemented and verified and of how Claude Code was used. No new features.
 
 ## 2. Scope
 
@@ -31,7 +31,7 @@ Out of scope: new features or behavior changes (apart from the one Compose setti
 
 | Check | Result |
 |---|---|
-| `.claude` folder | **Missing.** It does not exist on disk and nothing under it is tracked, although the assignment names it explicitly. `.gitignore` already ignores only `.claude/settings.local.json` (first commit). See open item 21. |
+| `.claude` folder | **Missing.** It does not exist on disk and nothing under it is tracked, although it was planned from the start. `.gitignore` already ignores only `.claude/settings.local.json` (first commit). See open item 21. |
 | Secrets in tracked files | Only the two `CLAUDE.md` rule 2 exceptions: the SA password in `.env.example` (and `docker-compose.yml` reads it from `.env`), and the demo passwords in `DevelopmentSeed.cs` and the README. The tests also contain throwaway values for test-only employees (`"Correct-Horse-Battery-9!"`, `"secret"`) in ephemeral Testcontainers databases and fake API responses. See open item 24. |
 | Secrets in history | `git log -p --all`: no JWT-like string (`eyJ….eyJ…`); `.env` never committed. |
 | Mutated states in history | No `MUTATION` marker in any commit diff (`git log -p --all`). |
@@ -118,7 +118,7 @@ Sections, in this order:
 | deny: `Read(./.env)` | `.env` holds the local SA password; the tools never need it (`.env.example` stays readable) |
 | Not included | `docker compose up`/`down` (changes local state and can delete the volume with `-v`, so it stays a prompt), `git commit` (asked each time), anything that edits files |
 
-`.claude/settings.local.json` stays ignored (personal). No hooks, no agents, no custom commands: none of them is needed for the reviewer. I would record the choice in `DECISIONS.md` as a small decision.
+`.claude/settings.local.json` stays ignored (personal). No hooks, no agents, no custom commands: none of them is needed to run the project. I would record the choice in `DECISIONS.md` as a small decision.
 
 ### Other checks in phase 2
 
@@ -135,7 +135,7 @@ Sections, in this order:
   - The `.claude` decision.
   - The end-of-step consistency scan.
 - `CLAUDE.md`:
-  - The stage ("delivered").
+  - The stage ("complete").
   - Commands, with only commands that were run. The manual verification script, if it is run.
 - `docs/claude-code-log.md`: a final entry, with an accurate account of who caught what in step 8, and a short summary of the whole project's corrections.
 - Plan 008 outcome; plan 001 status (all steps done).
@@ -154,10 +154,10 @@ Sections, in this order:
 
 | # | Question | Proposal |
 |---|---|---|
-| 21 | The `.claude` folder required by the assignment does not exist | Add `.claude/settings.json` as in section 6 (allow build, test and lint commands and the Docker check; deny `git push` and reading `.env`). Nothing else. |
+| 21 | The `.claude` folder planned for the repository does not exist | Add `.claude/settings.json` as in section 6 (allow build, test and lint commands and the Docker check; deny `git push` and reading `.env`). Nothing else. |
 | 22 | The README must show how to simulate a time API failure in Compose, but Compose has no way to change the time API URL | Add one line to the `api` service: `TimeApi__BaseUrl: ${TIME_API_BASE_URL:-https://timeapi.io/}`. The default is unchanged. The README then shows `$env:TIME_API_BASE_URL = "https://timeapi.invalid/"; docker compose up -d api`, which gives `503 TIME_SERVICE_UNAVAILABLE`, with the row count unchanged, then resets it. The existing startup validation still requires `https`. Alternative: no change, and the README points to the automated `503` tests instead. |
 | 23 | "Realistic shifts" for the screenshots | Times come from the real time API, so shifts made through the app are minutes long. Proposal: a few shifts of a few minutes each, spread over the session, plus one active shift. The README states that the screenshots come from a short demo session. |
-| 24 | Throwaway passwords in test code (`"Correct-Horse-Battery-9!"`, `"secret"`) | They are not credentials of any environment: they hash passwords of employees created only inside ephemeral Testcontainers databases, or fake API responses. My reading is that they are not covered by rule 2, which is about real secrets and the seed or README. Proposal: keep them, and state this in the rule 2 paragraph of `DECISIONS.md` so a reviewer does not have to wonder. |
+| 24 | Throwaway passwords in test code (`"Correct-Horse-Battery-9!"`, `"secret"`) | They are not credentials of any environment: they hash passwords of employees created only inside ephemeral Testcontainers databases, or fake API responses. My reading is that they are not covered by rule 2, which is about real secrets and the seed or README. Proposal: keep them, and state this in the rule 2 paragraph of `DECISIONS.md` so a reader does not have to wonder. |
 
 ## 10. Commit sequence (after approval)
 

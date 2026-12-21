@@ -126,7 +126,7 @@ The developer's machine has Node 22.15.1: `npm ci` printed 15 `EBADENGINE` warni
 
 **Proposal:** declare `"engines": { "node": "^22.22.2 || ^24.15.0 || >=26" }` in `package.json`. That is the strictest range in the lockfile, so `npm ci` gives no warnings on a supported version. Put "Node.js 22.22.2 or later (22.x), or 24.15 or later" in the README prerequisites and record the decision in `DECISIONS.md`. Do not set `engine-strict`, so an older Node still installs with warnings, as it does today.
 
-- **Alternative:** pin `jsdom` to an older major with a lower Node requirement. This changes versions, saves nothing for reviewers (other packages still need 22.12 or later), and needs approval. Not recommended.
+- **Alternative:** pin `jsdom` to an older major with a lower Node requirement. This changes versions, saves nothing for anyone running it (other packages still need 22.12 or later), and needs approval. Not recommended.
 - **What will be verified on which version:** everything so far ran on 22.15.1, below the proposed minimum. To verify on a supported version, Node on this machine has to be updated (open item 20). After the update I will rerun `npm ci` (expecting no `EBADENGINE`), lint, build and tests, and record both versions honestly. Without the update, `DECISIONS.md` will say: "declared minimum 22.22.2; verified only on 22.15.1, with warnings".
 
 ## 7. Documentation in the same change

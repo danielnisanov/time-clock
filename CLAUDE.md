@@ -11,7 +11,7 @@ A Time Clock (attendance) system: employees clock in and out of shifts.
 - Frontend: React
 - Decisions and their reasoning live in `DECISIONS.md`. Plans live in `docs/plans/`. The log of how Claude Code was used lives in `docs/claude-code-log.md`.
 
-Current stage: delivered (plan 001 step 8, plan 008): API, React UI, hardening, final README and a clean-clone run-through. Do not start new work unless asked.
+Current stage: complete (plan 001 step 8, plan 008): API, React UI, hardening, final README and a clean-clone run-through. Do not start new work unless asked.
 
 ## Hard rules
 

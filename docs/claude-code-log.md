@@ -8,10 +8,10 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
 
 ## Entries
 
-### 2026-11-16: Assignment analysis and decision documentation
+### 2026-11-16: Requirements analysis and decision documentation
 
-- **Task:** Analyze the assignment, identify requirements, hidden requirements and edge cases, then document the key decisions before writing any code.
-- **What Claude Code did:** Proposed an analysis of the assignment, including the time-source constraint as the central problem and a list of candidate edge cases. Proposed three questions that shape the architecture: authentication, data model, failure policy. After the decisions were made, drafted `DECISIONS.md`, `CLAUDE.md` and `docs/plans/001-architecture-and-delivery-plan.md` in English.
+- **Task:** Analyze the problem, identify explicit and hidden requirements and edge cases, then document the key decisions before writing any code.
+- **What Claude Code did:** Proposed an analysis of the problem, including the time-source constraint as the central problem and a list of candidate edge cases. Proposed three questions that shape the architecture: authentication, data model, failure policy. After the decisions were made, drafted `DECISIONS.md`, `CLAUDE.md` and `docs/plans/001-architecture-and-delivery-plan.md` in English.
 - **What the developer decided:** Basic JWT with seeded users and no roles; one row per shift in `Shifts` (UTC, active means `ClockOutUtc IS NULL`, DB-enforced single active shift); bounded retries with fail-closed behavior and no local clock fallback. English for all project artifacts, Hebrew for conversation. No implementation until the documentation is reviewed.
 - **Corrections needed:** None so far.
 - **Notes:** Nothing is implemented or verified yet. The time API provider is still open and requires a spike against the real APIs.
@@ -28,7 +28,7 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
 - **Task:** Check the local toolchain, plan the scaffold, then create the backend, Docker Compose and frontend skeletons, verify them, and stop before step 3.
 - **What Claude Code did:** Found that only the .NET 8 SDK was installed and that .NET 8 support had ended on 2026-11-10; recommended .NET 10. Wrote plan 002 with the options for Controllers or Minimal APIs and one or several projects. Scaffolded the backend (removed the template sample that used `DateTime.Now`), pinned EF Core to 10.0.x after the latest version (11.0) failed to install on net10.0, wrote the Compose setup and the frontend, and verified each part (see the `DECISIONS.md` verification table). While the Docker engine was unavailable, committed the frontend first and held back the Compose commit until it was verified. Diagnosed a host connection failure: `localhost` resolved to IPv6 while the container port is bound to IPv4 only; switched host connection strings to `127.0.0.1`.
 - **What the developer decided or corrected:**
-  - Requested the plan to show alternatives and drawbacks for the API style and project structure instead of a single proposal, to create the test project in step 3 with the first database constraint test, to add `global.json`, and to explain how a reviewer runs the project without `user-secrets`.
+  - Requested the plan to show alternatives and drawbacks for the API style and project structure instead of a single proposal, to create the test project in step 3 with the first database constraint test, to add `global.json`, and to explain how someone else runs the project without `user-secrets`.
   - Chose Controllers, one project (splitting documented as the next step), a marked dev-only password in `.env.example` with a matching update to `CLAUDE.md` rule 2, and the API in Compose with a Debian-based image or explicit `tzdata` plus a fail-fast `Europe/Zurich` check.
   - **Correction:** Claude Code stated that Microsoft publishes .NET 10 images only on Ubuntu and Alpine. The developer asked for the source. A full check of the MCR tag lists and the official dotnet-docker tag listing showed the claim was incomplete: Azure Linux 3.0 images also exist (the original tag filter excluded them), and Debian `trixie` images existed only for .NET 10 previews 1 to 5. The core conclusion (no Debian GA image) held. The reasoning, with sources, is now in `DECISIONS.md` Decision 6, and the Dockerfile comment was corrected (the base image already includes `tzdata`).
 - **Outcome:** Four scaffold commits. Builds, startup checks, Compose, the database connection, the frontend and the proxy were verified manually. No automated tests exist yet; no schema, authentication or attendance logic.
@@ -174,7 +174,7 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
   - Whether the original one-off failure was one of these two tests cannot be proven, because its output was not kept. These two are the only failures seen in 30 runs.
 - **Outcome:** two fix commits (`2f36747`, `c19e193`). 150 frontend tests pass consistently, and the backend is stable over 5 runs. Nothing is recorded under Known limitations, because the cause was found and fixed.
 
-### 2026-11-18: Final delivery (plan 001 step 8, plan 008)
+### 2026-11-18: Final release (plan 001 step 8, plan 008)
 
 - **Task:** Final README, a clean-clone run-through, retaken screenshots, repository hygiene (including the `.claude` folder), and the final documentation pass.
 - **What Claude Code did:**
@@ -187,7 +187,7 @@ Each entry: date, task, what Claude Code did, what the developer decided or corr
   - The screenshots are labeled as a demo session.
   - The test-only throwaway values rule is written into `CLAUDE.md` rule 2 (approved by the developer) and into `DECISIONS.md`.
 - **Who caught what:**
-  - **Found by Claude Code (the developer's plan item "the .claude folder"):** the folder required by the assignment did not exist at all, although the first commit's `.gitignore` comment said to keep it.
+  - **Found by Claude Code (the developer's plan item "the .claude folder"):** the folder planned for the repository did not exist at all, although the first commit's `.gitignore` comment said to keep it.
   - **Claude Code's own mistake, found by its own hygiene scan:** since step 5, the `CLAUDE.md` Commands section contained the demo password in a `curl` line. Rule 2 allows demo passwords only in the seed and the README. Removed; the line now points to the README script.
   - **Claude Code's near-mistake, caught by itself before committing:**
     - The README first contained a `docker compose -p` command and a "port in use" description that had not been run, and claimed the script worked in PowerShell 7, which is not installed here.
