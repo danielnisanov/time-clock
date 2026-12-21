@@ -1,7 +1,7 @@
 # Plan 003: Data model, migration, constraints and first tests
 
 **Date:** 2026-11-16
-**Status:** Approved on 2026-11-16. Decisions on section 9: (1) `datetime2(3)` approved, with **floor** truncation to milliseconds in the time provider; (2) a second, narrow exception in `CLAUDE.md` rule 2 for marked demo passwords in the Development-only seed and the README; (3) no `IsActive`; open item 4 closed. The API in Docker Compose runs in `Development`, so the reviewer flow ends with migrations applied and demo employees present. The red and green outputs of test 1 are kept as evidence in the `DECISIONS.md` verification table.
+**Status:** Approved on 2026-11-16. Decisions on section 9: (1) `datetime2(3)` approved, with **floor** truncation to milliseconds in the time provider; (2) a second, narrow exception in `CLAUDE.md` rule 2 for marked demo passwords in the Development-only seed and the README; (3) no `IsActive`; open item 4 closed. The API in Docker Compose runs in `Development`, so the local setup ends with migrations applied and demo employees present. The red and green outputs of test 1 are kept as evidence in the `DECISIONS.md` verification table.
 **Covers:** Plan 001 step 3.
 **Related:** `DECISIONS.md` Decisions 2, 7 and 8; open item 4
 
@@ -82,7 +82,7 @@ Alternatives:
 | Option | Assessment |
 |---|---|
 | `HasData` in the migration | The hashes must be precomputed and hard-coded in the migration, and demo users would be created in every environment that applies migrations, including production. Rejected. |
-| SQL script run manually | One more reviewer step. Rejected. |
+| SQL script run manually | One more setup step. Rejected. |
 | **`UseAsyncSeeding`, Development only (chosen)** | No demo accounts outside Development; real hashing code path; idempotent. |
 
 **README:** a "Demo accounts" table (username, display name, password), marked as demo-only and valid only in the Development setup.

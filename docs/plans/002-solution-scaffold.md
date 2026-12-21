@@ -44,8 +44,8 @@ tests/TimeClock.Api.Tests/   created in step 3 (see section 5)
 
 | Option | Pros | Cons |
 |---|---|---|
-| Controllers (`[ApiController]`) | Familiar to most .NET reviewers. Automatic model validation and `400` ProblemDetails. Filters and attributes are a mature, well-documented model. Clear one-class-per-resource structure. | More ceremony and files for about five endpoints. Conventions and attributes hide some behavior. Return types are less explicit unless `ActionResult<T>` is used carefully. |
-| Minimal APIs (`MapGroup`, `TypedResults`) | Little ceremony; each endpoint is short and explicit. `TypedResults` makes possible responses (`200`, `409`, `503`) visible in the signature and in OpenAPI. .NET 10 includes built-in validation for Minimal APIs. Fits a small API well. | Needs discipline to avoid an oversized `Program.cs` (endpoints go into extension methods per group). Less familiar to some reviewers. Endpoint filters differ from MVC filters. |
+| Controllers (`[ApiController]`) | Familiar to most .NET developers. Automatic model validation and `400` ProblemDetails. Filters and attributes are a mature, well-documented model. Clear one-class-per-resource structure. | More ceremony and files for about five endpoints. Conventions and attributes hide some behavior. Return types are less explicit unless `ActionResult<T>` is used carefully. |
+| Minimal APIs (`MapGroup`, `TypedResults`) | Little ceremony; each endpoint is short and explicit. `TypedResults` makes possible responses (`200`, `409`, `503`) visible in the signature and in OpenAPI. .NET 10 includes built-in validation for Minimal APIs. Fits a small API well. | Needs discipline to avoid an oversized `Program.cs` (endpoints go into extension methods per group). Less familiar to some developers. Endpoint filters differ from MVC filters. |
 
 Neither option affects the hard rules in `CLAUDE.md`.
 
@@ -64,7 +64,7 @@ Neither option affects the hard rules in `CLAUDE.md`.
 3. **SQL Server.** `docker-compose.yml` with SQL Server 2022 on a pinned image tag (exact tag chosen at implementation time, not `latest`), port 1433, a named volume, and a `sqlcmd` healthcheck. The SA password comes from `.env`.
 4. **Frontend.** `npm create vite` with the React + TypeScript template, pinned versions, template demo content removed, and a Vite dev-server proxy that forwards `/api` to the backend (no CORS setup in development).
 5. **Verify.** `dotnet build`, `docker compose up` until the database is healthy, the API starts and connects to the database, `npm run build` and `npm run dev`.
-6. **Document.** Fill `CLAUDE.md` Commands with only the commands that were run and worked. Start the README with the reviewer steps (section 6). Record decisions A and B, .NET 10, TypeScript, global.json and the configuration approach in `DECISIONS.md`. Add a log entry.
+6. **Document.** Fill `CLAUDE.md` Commands with only the commands that were run and worked. Start the README with the setup steps (section 6). Record decisions A and B, .NET 10, TypeScript, global.json and the configuration approach in `DECISIONS.md`. Add a log entry.
 
 Planned commits: SDK pin and backend skeleton; Docker Compose for SQL Server; frontend skeleton; commands, README and decisions.
 
@@ -74,22 +74,22 @@ Created in step 3 together with the first test, not in step 4:
 
 - Project: `tests/TimeClock.Api.Tests` (xUnit).
 - First test: the database rejects a second active shift for the same employee (unique filtered index on `Shifts(EmployeeId)` where `ClockOutUtc IS NULL`). The test inserts directly through EF Core to prove the constraint holds in the database, not only in application code.
-- It must run against real SQL Server. An in-memory provider or SQLite cannot prove a SQL Server filtered index. Proposed: Testcontainers for SQL Server, which gives each test run its own container. It needs Docker, which reviewers already need. The alternative is to reuse the Compose database, which is simpler but shares state with manual testing.
+- It must run against real SQL Server. An in-memory provider or SQLite cannot prove a SQL Server filtered index. Proposed: Testcontainers for SQL Server, which gives each test run its own container. It needs Docker, which running the project already needs. The alternative is to reuse the Compose database, which is simpler but shares state with manual testing.
 - Step 3 completes only after the test has been run and fails without the index, then passes with it.
 
-## 6. How an external reviewer runs the project
+## 6. How someone else runs the project
 
 Goal: no `dotnet user-secrets` steps and no manual connection strings.
 
 Proposed approach:
 
-- **One configuration file for the reviewer:** `.env`, created from `.env.example`. Docker Compose reads it.
+- **One configuration file to set up:** `.env`, created from `.env.example`. Docker Compose reads it.
 - **The API runs in Docker Compose next to SQL Server** (adds a Dockerfile for the API). Compose passes the connection string to the API as an environment variable (`ConnectionStrings__TimeClock`), built from the same `.env` values, so the password exists in one place only.
 - **JWT signing key:** in the `Development` environment only, if no key is configured, the API generates a random key at startup and logs a warning. Tokens become invalid on restart, which is acceptable for a demo. In any other environment a missing key stops startup. No key is ever committed.
-- **Database schema:** depends on open item 9 (migrations by command or at startup). Applying migrations at startup in `Development` would keep the reviewer flow to one command. To be decided in step 3.
+- **Database schema:** depends on open item 9 (migrations by command or at startup). Applying migrations at startup in `Development` would keep the setup to one command. To be decided in step 3.
 - **Time zone data:** the API container must include time zone data for `Europe/Zurich` (see Decision 2). Verified as part of step 2.
 
-Reviewer steps, if approved:
+Setup steps, if approved:
 
 ```
 copy .env.example .env        # set MSSQL_SA_PASSWORD
@@ -99,9 +99,9 @@ npm ci
 npm run dev
 ```
 
-Developers can still run the API with `dotnet run` against the Compose database; that path may use `user-secrets`, but reviewers do not need it.
+Developers can still run the API with `dotnet run` against the Compose database; that path may use `user-secrets`, but it is not needed to run the project.
 
-**Open question for the developer:** should `.env.example` contain a ready-to-use, local-only SA password, so the reviewer only copies the file? That removes a step, but it means committing a password. The container only listens on localhost and holds demo data. `CLAUDE.md` forbids committing secrets, so this needs an explicit decision. The alternative is a placeholder that the reviewer replaces.
+**Open question for the developer:** should `.env.example` contain a ready-to-use, local-only SA password, so running the project only takes copying the file? That removes a step, but it means committing a password. The container only listens on localhost and holds demo data. `CLAUDE.md` forbids committing secrets, so this needs an explicit decision. The alternative is a placeholder that whoever runs the project replaces.
 
 ## 7. Out of this plan
 

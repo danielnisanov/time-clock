@@ -3,7 +3,7 @@
 Living document. It records the decisions made for the Time Clock system, the reasoning behind them, the edge cases identified, and what was deliberately left out. It is updated as decisions are made or changed.
 
 **Last updated:** 2026-11-17
-**Implementation status:** All steps of plan 001 (0 to 8) are done: decisions, time provider spike, scaffold, data model, time provider, the authentication and shift API, the React UI (with the plan 006b polish), hardening, and the final delivery with a clean-clone run-through. What is not built is listed under Out of scope, Known limitations and Future improvements. Items move to "Verified" only after they are implemented and checked (tests run or manual verification performed); see Verification status.
+**Implementation status:** All steps of plan 001 (0 to 8) are done: decisions, time provider spike, scaffold, data model, time provider, the authentication and shift API, the React UI (with the plan 006b polish), hardening, and the final README with a clean-clone run-through. What is not built is listed under Out of scope, Known limitations and Future improvements. Items move to "Verified" only after they are implemented and checked (tests run or manual verification performed); see Verification status.
 
 ## How to read this document
 
@@ -40,7 +40,7 @@ Guiding principle: a small, deep, well-justified core is preferred over many sha
 
 ### Context
 
-The system needs to know who is clocking in. Without authentication, any client could record attendance for any employee, which makes the attendance data meaningless. At the same time, the assignment explicitly favors depth on the core problem (trustworthy time and shift integrity) over broad feature coverage, so identity should be solid but small.
+The system needs to know who is clocking in. Without authentication, any client could record attendance for any employee, which makes the attendance data meaningless. At the same time, the project deliberately favors depth on the core problem (trustworthy time and shift integrity) over broad feature coverage, so identity should be solid but small.
 
 ### Alternatives Considered
 
@@ -49,7 +49,7 @@ The system needs to know who is clocking in. Without authentication, any client 
 | Pick an employee from a dropdown, no auth | Fastest to build | Anyone can clock in as anyone. Undermines the trust model that the time-source constraint exists to protect. |
 | Full ASP.NET Core Identity with roles | Standard, feature-rich | Large surface area (tables, UI, flows) that does not serve the core of the task. |
 | Cookie-based session auth | No token handling in the SPA | Needs CSRF protection. Less natural for a separate React SPA and API. |
-| External identity provider (OIDC) | Production-grade | Heavy setup for reviewers; out of proportion for an MVP. |
+| External identity provider (OIDC) | Production-grade | Heavy setup for anyone running it locally; out of proportion for an MVP. |
 | **Basic JWT with seeded users (chosen)** | Small, secure enough, stateless, easy to explain | No user management, no roles, limited revocation. |
 
 ### Rationale
@@ -144,7 +144,7 @@ A short spike called candidate providers with `curl` from the developer's machin
 |---|---|---|---|
 | **TimeAPI.io** `/api/v1/time/current/zone?timezone=Europe/Zurich` (chosen) | 12 of 12 requests returned `200`, about 0.26 to 0.52 s | Yes: `date_time` carries an offset (for example `2026-11-16T14:52:05.853685+01:00`), plus `utc_offset_seconds` and `timezone` | No API key. OpenAPI document published at `/swagger/v1/swagger.json`. No documented rate limits or SLA were found. An unknown zone returns `400` with a plain-text body (`Invalid Timezone`), although the OpenAPI document describes a ProblemDetails body. |
 | TimeAPI.io legacy `/api/time/current/zone?timeZone=Europe/Zurich` | `200` | **No**: `dateTime` has no offset | Rejected: ambiguous during the autumn fall-back hour. Must not be used. |
-| WorldTimeAPI `/api/timezone/Europe/Zurich` | 0 of 12 requests succeeded (connection reset or TLS failure, over HTTP and HTTPS) | Not observed | Rejected: unreachable from the test network. It could not be determined whether the outage is global or network-specific; reviewers could hit the same problem. |
+| WorldTimeAPI `/api/timezone/Europe/Zurich` | 0 of 12 requests succeeded (connection reset or TLS failure, over HTTP and HTTPS) | Not observed | Rejected: unreachable from the test network. It could not be determined whether the outage is global or network-specific; other users could hit the same problem. |
 | Time.now `/developer/api/timezone/Europe/Zurich` | 11 of 11 requests returned `200`, about 0.46 s | Yes: `utc_datetime` in UTC, `unixtime`, and `datetime` with an offset | No API key. Unknown zone returns `404` with a JSON error. Response echoes the caller's IP address. Usage and attribution terms could not be read in full. Best candidate for a future secondary provider. |
 
 Reasons for choosing TimeAPI.io: an unambiguous instant with an explicit offset, the requested zone echoed back, a published schema, no API key, and consistent success during the spike. The main weakness is the absence of documented limits or an SLA, recorded under Known limitations.
@@ -164,7 +164,7 @@ The recorded value is the UTC instant derived from `date_time`. Check 6 uses the
 
 ### Context
 
-The assignment requires a trustworthy time source independent of the client and of the server's own clock. A client-supplied time is trivially forgeable. A server clock fallback would silently violate the requirement exactly when the external service is unhealthy, which is when the guarantee matters most.
+The system requires a trustworthy time source independent of the client and of the server's own clock. A client-supplied time is trivially forgeable. A server clock fallback would silently violate the requirement exactly when the external service is unhealthy, which is when the guarantee matters most.
 
 ### Alternatives Considered
 
@@ -228,21 +228,21 @@ The HTTP implementation is tested with mocked HTTP responses (a stub `HttpMessag
 
 ### Context
 
-The project needs a supported runtime for the whole review period, an API style that reviewers can read easily, and a structure that does not add ceremony to a domain with about five endpoints.
+The project needs a supported runtime for the foreseeable future, an API style that other developers can read easily, and a structure that does not add ceremony to a domain with about five endpoints.
 
 ### Alternatives Considered
 
 | Alternative | Pros | Cons |
 |---|---|---|
 | .NET 8 | Already installed | Support ended on 2026-11-10. |
-| Minimal APIs | Less ceremony; `TypedResults` make responses explicit | Less familiar to some reviewers; needs discipline to keep `Program.cs` small. |
+| Minimal APIs | Less ceremony; `TypedResults` make responses explicit | Less familiar to some developers; needs discipline to keep `Program.cs` small. |
 | Two projects (Api + Core) | Some compile-time separation between HTTP concerns and shift rules | More wiring for a small domain; risk of pass-through code. |
 | Three or more projects (Clean Architecture) | Strong boundaries | Heavy ceremony; most layers would be pass-through. |
 | **.NET 10, Controllers, one project (chosen)** | Supported until November 2028; familiar; simplest structure | Boundaries enforced by convention and review only. |
 
 ### Rationale
 
-Controllers are the most familiar model for reviewers and give automatic validation and ProblemDetails responses. A single project matches the "keep it simple" rule: the important invariants are enforced by the database and by one time abstraction, not by project boundaries.
+Controllers are the most familiar model for .NET developers and give automatic validation and ProblemDetails responses. A single project matches the "keep it simple" rule: the important invariants are enforced by the database and by one time abstraction, not by project boundaries.
 
 ### Consequences
 
@@ -290,7 +290,7 @@ Controllers are the most familiar model for reviewers and give automatic validat
 ### Decision
 
 - `docker-compose.yml` runs SQL Server 2022 (`mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04`) and the API, built from `src/Backend/TimeClock.Api/Dockerfile`.
-- The reviewer creates `.env` from `.env.example`. `.env.example` contains a clearly marked, development-only SA password. Both ports (1433 and 5080) are bound to `127.0.0.1` only.
+- Whoever runs the project creates `.env` from `.env.example`. `.env.example` contains a clearly marked, development-only SA password. Both ports (1433 and 5080) are bound to `127.0.0.1` only.
 - Compose builds the API connection string from the same `.env` value, so the password is defined in one place.
 - The API image is `mcr.microsoft.com/dotnet/aspnet:10.0.15-noble` (Ubuntu 24.04). `tzdata` is installed explicitly, the build fails if `/usr/share/zoneinfo/Europe/Zurich` is missing, and the application refuses to start if the `Europe/Zurich` rules cannot be loaded.
 
@@ -308,10 +308,10 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 
 | Alternative | Pros | Cons |
 |---|---|---|
-| SQL Server only in Compose; API via `dotnet run` | No Dockerfile | Reviewer must configure a connection string (user secrets or environment variables). |
+| SQL Server only in Compose; API via `dotnet run` | No Dockerfile | Anyone running it must configure a connection string (user secrets or environment variables). |
 | **SQL Server and API in Compose (chosen)** | One configuration file, one command; same image shape as a deployment | A Dockerfile to maintain; slower edit-run loop than `dotnet run` (developers can still use `dotnet run`). |
-| Placeholder password in `.env.example` | Nothing secret-looking in the repository | One more manual step for every reviewer. |
-| **Marked dev-only password in `.env.example` (chosen)** | Reviewer only copies the file | A password is committed. Accepted because it is local-only and demo-only; `CLAUDE.md` rule 2 states this single exception. |
+| Placeholder password in `.env.example` | Nothing secret-looking in the repository | One more manual step for everyone who runs it. |
+| **Marked dev-only password in `.env.example` (chosen)** | Running it only takes copying the file | A password is committed. Accepted because it is local-only and demo-only; `CLAUDE.md` rule 2 states this single exception. |
 
 ### Consequences
 
@@ -357,17 +357,17 @@ Chosen: Ubuntu 24.04 `noble` (Debian family, uses `apt`/`dpkg`), with the explic
 
 - In the `Development` environment, the API applies pending EF Core migrations at startup (`Database.MigrateAsync()`), and seeds the demo employees (see plan 003).
 - In every other environment, the API never changes the schema. Migrations are applied by an explicit command (`dotnet ef database update`, or a reviewed idempotent SQL script from `dotnet ef migrations script --idempotent`).
-- The Docker Compose setup runs the API in `Development`, so the reviewer flow stays one command.
+- The Docker Compose setup runs the API in `Development`, so getting started stays one command.
 
 ### Alternatives Considered
 
 | Alternative | Pros | Cons |
 |---|---|---|
 | Always migrate at startup | Simplest; schema always current | In production: the app account needs DDL rights, several instances can race, and schema changes go out without review. |
-| Always an explicit command | Same process everywhere; full control | One more manual step for every reviewer and developer. |
+| Always an explicit command | Same process everywhere; full control | One more manual step for everyone who runs it. |
 | `EnsureCreated` | No migrations to maintain | Cannot evolve the schema; bypasses migrations entirely. |
 | Migration bundle (`dotnet ef migrations bundle`) | Self-contained executable for deployment pipelines | More tooling than the MVP needs; can be adopted later for non-Development environments. |
-| **Automatic in Development only, explicit elsewhere (chosen)** | One-command reviewer flow; production schema changes stay deliberate | Two paths to document; startup in Development fails if the database is unreachable (Compose waits for the database healthcheck). |
+| **Automatic in Development only, explicit elsewhere (chosen)** | One-command local setup; production schema changes stay deliberate | Two paths to document; startup in Development fails if the database is unreachable (Compose waits for the database healthcheck). |
 
 ### Consequences
 
@@ -519,7 +519,7 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 
 ### Consequences
 
-- **Not immune to XSS.** A script injected into the page could read the token. Mitigations: React escapes all rendered text; ESLint bans `dangerouslySetInnerHTML`, assignments to `innerHTML` and `outerHTML`, and `insertAdjacentHTML` (plan 007); `eval` is not used (not enforced by lint); no third-party scripts or CDNs (everything is bundled from `package-lock.json`); API values are rendered only as text. A Content-Security-Policy is not added, because the Vite dev server that reviewers use injects inline scripts (Future improvements).
+- **Not immune to XSS.** A script injected into the page could read the token. Mitigations: React escapes all rendered text; ESLint bans `dangerouslySetInnerHTML`, assignments to `innerHTML` and `outerHTML`, and `insertAdjacentHTML` (plan 007); `eval` is not used (not enforced by lint); no third-party scripts or CDNs (everything is bundled from `package-lock.json`); API values are rendered only as text. A Content-Security-Policy is not added, because the Vite dev server used for local runs injects inline scripts (Future improvements).
 
 ---
 
@@ -536,7 +536,7 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 - **Structure:** plain React state, no routing library, no state management library, no CSS framework. All HTTP goes through one API client module.
 - **Vite proxy target `http://127.0.0.1:5080`.** On the developer's machine `localhost` resolves to `::1` first, and `::1:5080` is refused when the Compose API publishes only on `127.0.0.1`. `localhost` worked only because Node 22 falls back to IPv4 (`autoSelectFamily`); with the fallback off the connection was refused (checked 2026-11-17, plan 006 section 8). `127.0.0.1` also works with `dotnet run`, which binds both loopback addresses.
 - **Node version (open item 20):** `^22.22.2 || ^24.15.0 || >=26`, declared in `package.json` `engines` and the README. It is the strictest range in the lockfile (`jsdom` 31.0.1 and `w3c-xmlserializer` 6.0.0, test dependencies). `engine-strict` is not set, so older versions install with `EBADENGINE` warnings. Verified versions are in the verification table.
-- **Reviewers run the frontend with `npm run dev`**, not in Compose (plan 006 section 9: a third container or nginx adds configuration without a real gain).
+- **The frontend runs with `npm run dev`**, not in Compose (plan 006 section 9: a third container or nginx adds configuration without a real gain).
 - **Tests (frontend part of open item 8):** Vitest with jsdom and React Testing Library, `fetch` replaced by a recording stub. Scope: login and session storage (including unavailable storage), `401` handling, every error message, pending state and double click, the exact punch request, Zurich display in other time zones, the active-shift display, formatting and paging.
 
 ### Alternatives Considered
@@ -596,10 +596,10 @@ A punch whose authoritative time is earlier than the employee's latest recorded 
 | A2 | The workplace is in Switzerland; Zurich time is the business time | Time zone is fixed in configuration, not per employee. |
 | A3 | Initial parameters: 3 second timeout per attempt, up to 3 attempts, short backoff with jitter (base delay 200 ms), and a total budget of 10 seconds for the whole call | Configurable in `appsettings.json`, section `TimeApi`, and validated at startup. In the 2026-11-16 spike TimeAPI.io answered in about 0.26 to 0.52 s, well within a 3 second timeout. The total budget (added in plan 004) bounds the user's wait; the worst case with the defaults is about 9.6 s. |
 | A4 | Retries use a standard resilience library for `HttpClient` rather than hand-written loops | Fewer bugs, easier to explain. |
-| A5 | SQL Server is run locally through Docker Compose for reviewers | Documented in the README ("Run locally"). |
+| A5 | SQL Server is run locally through Docker Compose | Documented in the README ("Run locally"). |
 | A6 | Password hashing uses the ASP.NET Core password hasher | Salted, iterated hashing without adopting the full Identity framework. |
 | A7 | UI language is English only | Per project language rules. |
-| A8 | Local development and the Docker Compose setup use HTTP only (port 5080); HTTPS redirection is not enabled | Avoids certificate setup for reviewers. A real deployment would terminate TLS at a reverse proxy. Revisit if the deployment target changes. |
+| A8 | Local development and the Docker Compose setup use HTTP only (port 5080); HTTPS redirection is not enabled | Avoids certificate setup for local runs. A real deployment would terminate TLS at a reverse proxy. Revisit if the deployment target changes. |
 
 ## Open items
 
@@ -654,7 +654,7 @@ All open items are resolved (1 to 20 by 2026-11-17, 21 to 24 on 2026-11-18). New
 | On-demand "elapsed time in shift" | An action in the UI that asks the server for the elapsed time of the active shift; the server computes it from a fresh authoritative time. Rejected for now to keep the scope small (Decision 12 lists the alternatives). It would also make a warning for very long open shifts possible (open item 7). |
 | Log-only comparison of the API time with the server clock (open item 6) | Not planned. It puts a local clock read next to the most important rule (`CLAUDE.md` rule 1) for little benefit. Its only real use would be to *detect* a provider time far in the future (Known limitations); it could not prevent it without letting the local clock influence the stored value, which rule 1 forbids. |
 | Daily totals in the history | Group the history by the Zurich date of the clock-in (Decision 2) with a total per day. Not built in the browser: the history is paged (10 shifts per page), so a day can be split across two pages, and a total computed from one page would be wrong for that day without any sign of it. A correct version needs per-day totals computed by the server, which is a new API feature (plan 006b). |
-| Content-Security-Policy for a production build | Limits what an XSS payload can load or run (Decision 13). Not added now because the Vite dev server that reviewers use injects inline scripts. |
+| Content-Security-Policy for a production build | Limits what an XSS payload can load or run (Decision 13). Not added now because the Vite dev server used for local runs injects inline scripts. |
 
 ## Known limitations (so far)
 

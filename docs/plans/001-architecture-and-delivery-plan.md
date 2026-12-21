@@ -2,7 +2,6 @@
 
 **Date:** 2026-11-16
 **Status:** Approved as the delivery plan. All steps (0 to 8) are done; see the outcome sections of plans 002 to 008 and the `DECISIONS.md` verification table.
-**Deadline:** Sunday 2026-11-22, 08:00.
 **Related:** `DECISIONS.md`, `CLAUDE.md`
 
 ## 1. Goal
@@ -133,7 +132,7 @@ Priority scenarios (each to be implemented and run before being claimed in `DECI
 | 5 | Auth and shift endpoints | API plus tests |
 | 6 | React UI: login, status, clock in/out, history | Working end to end flow |
 | 7 | Hardening: error messages, edge case review, DST tests | Updated `DECISIONS.md` |
-| 8 | Final README, clean-machine run-through, presentation prep | Submission-ready repo |
+| 8 | Final README, clean-machine run-through | Release-ready repo |
 
 Each step ends with a small commit (or a few) and an update to `DECISIONS.md` where decisions changed.
 
@@ -145,7 +144,7 @@ Each step ends with a small commit (or a few) and an update to `DECISIONS.md` wh
 | Provider response is ambiguous or wrong around DST | Chosen endpoint returns an explicit offset; the offset is validated against Zurich time zone rules |
 | Accidental use of the local clock by generated code | Rule in `CLAUDE.md`, review, and an automated guard if feasible |
 | Time pressure | Fixed MVP scope; unfinished work is listed in `DECISIONS.md` |
-| Reviewer cannot run the project | Docker Compose for SQL Server, tested README steps |
+| Someone else cannot run the project | Docker Compose for SQL Server, tested README steps |
 
 ## 10. Open items
 
